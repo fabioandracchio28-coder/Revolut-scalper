@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="it"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1018"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">
+<title>Revolut Scalper</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1018;--panel:#121b27;--line:#263648;--muted:#91a1b4;--text:#eef4fb;--green:#43d6a0;--amber:#f5c46b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui;padding-bottom:82px}
+header{position:sticky;top:0;background:#0b1018f2;border-bottom:1px solid var(--line);padding:15px;z-index:3}
+.wrap{max-width:850px;margin:auto}.brand{font-weight:850;letter-spacing:.4px}.brand span{color:var(--green)}.sub,.muted{color:var(--muted);font-size:12px}
+main{max-width:850px;margin:auto;padding:17px 13px}h1{font-size:23px;margin:5px 0}h2{font-size:17px;margin:0 0 12px}
+.page{display:none}.page.active{display:block}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:15px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:14px;margin-bottom:11px}
+.metric{font-size:24px;font-weight:800;margin-top:4px}.label{font-size:12px;color:var(--muted)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}.pill{font-size:11px;color:var(--amber);border:1px solid #6c552b;border-radius:20px;padding:4px 8px}
+button{border:0;border-radius:10px;padding:11px 14px;background:var(--green);color:#082116;font-weight:750;font-size:14px}
+.secondary{background:#1b2b3a;color:var(--text);border:1px solid var(--line)}.actions{display:flex;gap:8px;flex-wrap:wrap}
+.coin{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.coin:last-child{border:0}.score{color:var(--green);font-weight:800}
+.kv{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}.kv:last-child{border:0}
+label{display:block;color:var(--muted);font-size:12px;margin:0 0 5px}input,select{width:100%;padding:10px;background:#0d1520;color:var(--text);border:1px solid var(--line);border-radius:9px;font:inherit}
+.fields{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.field{margin-bottom:10px}
+.note{background:#182638;border:1px solid #29415b;color:#c5d8ed;padding:12px;border-radius:12px;font-size:12px}
+nav{position:fixed;bottom:0;left:0;right:0;background:#101925f7;border-top:1px solid var(--line);padding:7px 5px calc(7px + env(safe-area-inset-bottom));z-index:4}
+.nav{max-width:600px;margin:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.nav button{background:transparent;color:var(--muted);font-size:11px;padding:8px 2px}.nav button.active{background:#1b2b3a;color:var(--green)}
+@media(min-width:650px){.grid{grid-template-columns:repeat(4,1fr)}.fields{grid-template-columns:repeat(3,1fr)}}
+</style></head><body>
+<header><div class="wrap row"><div><div class="brand">◈ REVOLUT <span>SCALPER</span></div><div class="sub">Assistente scalping · EUR · v1.0</div></div><span class="pill">SIMULAZIONE</span></div></header>
+<main>
+<section id="home" class="page active"><h1>Dashboard</h1><div class="muted">Panoramica del tuo assistente</div>
+<div class="grid"><div class="card"><div class="label">Capitale</div><div class="metric" id="mCapital">500 €</div></div><div class="card"><div class="label">Importo per trade</div><div class="metric" id="mAmount">50 €</div></div><div class="card"><div class="label">Posizioni aperte</div><div class="metric">0</div></div><div class="card"><div class="label">P/L simulato</div><div class="metric">0,00 €</div></div></div>
+<div class="card"><div class="row"><h2>Stato scanner</h2><span class="pill">Dati demo</span></div><div class="muted" id="scanTime">Non collegato al mercato live.</div><p><button id="refresh">Aggiorna demo</button> <button class="secondary" data-go="scanner">Apri scanner</button></p></div>
+<div class="card"><h2>Opportunità di esempio</h2><div id="homeCoins"></div></div>
+<div class="note">Prototipo dimostrativo: non legge prezzi in tempo reale, non è collegato a Revolut X e non invia ordini.</div></section>
+
+<section id="scanner" class="page"><h1>Scanner EUR</h1><div class="muted">Classifica dimostrativa delle coppie</div>
+<div class="card" style="margin-top:14px"><div class="kv"><span>Volume minimo 24h</span><b id="vVol"></b></div><div class="kv"><span>Spread massimo</span><b id="vSpread"></b></div><div class="kv"><span>Coppie da analizzare</span><b id="vCount"></b></div></div>
+<div class="card" id="coinList"></div><div class="note">Punteggi e valori sono inventati a scopo dimostrativo. Non sono segnali di trading.</div></section>
+
+<section id="trading" class="page"><h1>Trading</h1><div class="muted">Proposte e posizioni</div>
+<div class="card" style="margin-top:14px"><div class="row"><b>Nessuna posizione aperta</b><span class="pill">Paper mode</span></div><p class="muted">Qui appariranno le proposte con ingresso, quantità, stop loss e take profit quando collegheremo un feed reale.</p><div class="kv"><span>Ingresso</span><b>Con approvazione</b></div><div class="kv"><span>Uscita prevista</span><b>Automatica</b></div><div class="kv"><span>Ordini reali</span><b style="color:var(--amber)">Disabilitati</b></div></div>
+<div class="card"><h2>Protezione</h2><div class="kv"><span>Perdita massima giornaliera</span><b id="vDaily"></b></div><div class="kv"><span>Stop loss</span><b id="vSL"></b></div><div class="kv"><span>Take profit</span><b id="vTP"></b></div><div class="kv"><span>Operazioni contemporanee</span><b id="vOpen"></b></div></div></section>
+
+<section id="settings" class="page"><h1>Impostazioni</h1><div class="muted">Parametri modificabili e salvati sul dispositivo</div>
+<div class="card" style="margin-top:14px"><h2>Capitale e rischio</h2><div class="fields">
+<div class="field"><label>Capitale (€)</label><input id="capital" type="number" min="50" step="50"></div>
+<div class="field"><label>Importo per operazione (€)</label><input id="amount" type="number" min="10" step="10"></div>
+<div class="field"><label>Perdita massima giornaliera (€)</label><input id="daily" type="number" min="1"></div>
+<div class="field"><label>Operazioni contemporanee</label><select id="maxOpen"><option>1</option><option>2</option><option>3</option></select></div></div></div>
+<div class="card"><h2>Scanner e liquidità</h2><div class="fields">
+<div class="field"><label>Volume minimo 24h (€)</label><input id="volume" type="number" step="10000"></div>
+<div class="field"><label>Spread massimo (%)</label><input id="spread" type="number" step=".01"></div>
+<div class="field"><label>Numero coppie</label><input id="coinCount" type="number" min="3" max="30"></div></div></div>
+<div class="card"><h2>Indicatori</h2><div class="fields">
+<div class="field"><label>EMA veloce</label><input id="emaFast" type="number"></div><div class="field"><label>EMA lenta</label><input id="emaSlow" type="number"></div>
+<div class="field"><label>RSI periodo</label><input id="rsiPeriod" type="number"></div><div class="field"><label>RSI minimo</label><input id="rsiMin" type="number"></div>
+<div class="field"><label>RSI massimo</label><input id="rsiMax" type="number"></div><div class="field"><label>Volume relativo minimo (x)</label><input id="volumeFactor" type="number" step=".1"></div></div></div>
+<div class="card"><h2>Uscite</h2><div class="fields"><div class="field"><label>Stop loss (%)</label><input id="sl" type="number" step=".1"></div><div class="field"><label>Take profit (%)</label><input id="tp" type="number" step=".1"></div></div><div class="note">I parametri non sono ancora collegati a ordini o protezioni reali.</div></div>
+<button id="save">Salva impostazioni</button> <button class="secondary" id="reset">Ripristina</button><div class="muted" id="msg" style="margin-top:10px"></div></section>
+</main>
+<nav><div class="nav"><button class="active" data-page="home">⌂<br>Home</button><button data-page="scanner">⌕<br>Scanner</button><button data-page="trading">⇄<br>Trading</button><button data-page="settings">⚙<br>Impostazioni</button></div></nav>
+<script>
+const defaults={capital:500,amount:50,daily:10,maxOpen:1,volume:100000,spread:.15,coinCount:10,emaFast:9,emaSlow:20,rsiPeriod:14,rsiMin:50,rsiMax:68,volumeFactor:1.2,sl:.5,tp:.8};
+let cfg={...defaults,...JSON.parse(localStorage.getItem('rs-config')||'{}')};
+const coins=[['BTC/EUR',82,57,'1,5x','Da valutare'],['ETH/EUR',76,54,'1,3x','Osservazione'],['SOL/EUR',68,62,'1,1x','Osservazione'],['LTC/EUR',49,47,'0,9x','Debole'],['XRP/EUR',43,44,'0,8x','Debole']];
+const $=id=>document.getElementById(id);const eur=n=>Number(n).toLocaleString('it-IT',{maximumFractionDigits:2})+' €';
+function coin(c){return `<div class="coin"><div><b>${c[0]}</b><div class="muted">RSI ${c[2]} · Volume ${c[3]} · ${c[4]}</div></div><div class="score">${c[1]}/100</div></div>`}
+function render(){ $('mCapital').textContent=eur(cfg.capital);$('mAmount').textContent=eur(cfg.amount);$('vVol').textContent=eur(cfg.volume);$('vSpread').textContent=cfg.spread+'%';$('vCount').textContent=cfg.coinCount;$('vDaily').textContent=eur(cfg.daily);$('vSL').textContent=cfg.sl+'%';$('vTP').textContent=cfg.tp+'%';$('vOpen').textContent=cfg.maxOpen;$('homeCoins').innerHTML=coins.slice(0,3).map(coin).join('');$('coinList').innerHTML=coins.slice(0,cfg.coinCount).map(coin).join('');Object.keys(defaults).forEach(k=>$(k).value=cfg[k])}
+function go(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===p));document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));scrollTo(0,0)}
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page));document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+$('save').onclick=()=>{let n={};Object.keys(defaults).forEach(k=>n[k]=Number($(k).value));if(n.amount>n.capital||n.emaFast>=n.emaSlow||n.rsiMin>=n.rsiMax){$('msg').textContent='Controlla importo, EMA e intervallo RSI.';return}cfg=n;localStorage.setItem('rs-config',JSON.stringify(cfg));render();$('msg').textContent='Impostazioni salvate su questo dispositivo.'};
+$('reset').onclick=()=>{cfg={...defaults};localStorage.setItem('rs-config',JSON.stringify(cfg));render();$('msg').textContent='Valori iniziali ripristinati.'};
+$('refresh').onclick=()=>{$('scanTime').textContent='Demo aggiornata alle '+new Date().toLocaleTimeString('it-IT')+' · Nessun dato live.'};
+render();if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script></body></html>

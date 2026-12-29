@@ -1,0 +1,18 @@
+{
+  "name": "Revolut Scalper",
+  "short_name": "Scalper",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1018",
+  "theme_color": "#0b1018",
+  "description": "Dashboard personale Revolut Scalper",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

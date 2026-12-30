@@ -1,92 +1,76 @@
-/* Local paper trading only. No exchange orders are submitted. */
+/* Paper trading locale. Nessun ordine viene inviato all'exchange. */
 (() => {
-  const $ = id => document.getElementById(id);
-  const num = v => Number.isFinite(Number(v)) ? Number(v) : 0;
-  const eur = v => num(v).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
-  const safe = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const defaults = {capital:500,amount:50,daily:10,maxOpen:1,sl:.5,tp:.8};
-  let cfg = {...defaults};
-  try { cfg = {...cfg,...JSON.parse(localStorage.getItem('rs-config')||'{}')}; } catch {}
-  let state = {open:[],history:[],day:new Date().toISOString().slice(0,10),dailyPnl:0};
-  try { state = {...state,...JSON.parse(localStorage.getItem('rs-paper')||'{}')}; } catch {}
-  const persist = () => localStorage.setItem('rs-paper',JSON.stringify(state));
-  const tickers = async () => {
-    try {
-      const data = await window.RSProviders.active().getTickers();
-      return Array.isArray(data.data) ? data.data : [];
-    } catch { return []; }
-  };
-  let prices = {};
-  const mark = symbol => prices[symbol] ?? null;
-  function close(id,price,reason) {
-    const i=state.open.findIndex(p=>p.id===id); if(i<0) return;
-    const p=state.open.splice(i,1)[0], pnl=(price-p.entry)*p.qty;
-    state.history.unshift({...p,exit:price,pnl,reason,closedAt:new Date().toISOString()});
+  const $=id=>document.getElementById(id);
+  const num=v=>Number.isFinite(Number(v))?Number(v):0;
+  const eur=v=>num(v).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+  const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const readCfg=()=>{let x={capital:500,amount:50,daily:10,maxOpen:1,sl:.5,tp:.8,fee:.1};try{x={...x,...JSON.parse(localStorage.getItem('rs-config')||'{}')}}catch{}return x};
+  let cfg=readCfg();
+  let state={open:[],history:[],day:new Date().toISOString().slice(0,10),dailyPnl:0};
+  try{state={...state,...JSON.parse(localStorage.getItem('rs-paper')||'{}')}}catch{}
+  if(!Array.isArray(state.open))state.open=[];
+  if(!Array.isArray(state.history))state.history=[];
+  const persist=()=>localStorage.setItem('rs-paper',JSON.stringify(state));
+  let prices={},busy=false;
+  const mark=s=>prices[s]??null;
+  const feeRate=()=>Math.max(0,num(cfg.fee))/100;
+  const tradePnl=(p,exit)=>((exit-p.entry)*p.qty)-((p.amount+p.qty*exit)*feeRate());
+  function close(id,price,reason){
+    const i=state.open.findIndex(p=>p.id===id);if(i<0||!price)return;
+    const p=state.open.splice(i,1)[0],gross=(price-p.entry)*p.qty,fees=(p.amount+p.qty*price)*feeRate(),pnl=gross-fees;
+    state.history.unshift({...p,exit:price,gross,fees,pnl,reason,closedAt:new Date().toISOString()});
     state.history=state.history.slice(0,100);
     const today=new Date().toISOString().slice(0,10);
-    if(state.day!==today){state.day=today;state.dailyPnl=0;}
-    state.dailyPnl+=pnl; persist(); render();
+    if(state.day!==today){state.day=today;state.dailyPnl=0}
+    state.dailyPnl+=pnl;persist();render();
   }
-  function open(symbol,price) {
-    if(!price || state.open.length>=num(cfg.maxOpen) || state.open.some(p=>p.symbol===symbol)) return;
+  function open(symbol,price){
+    cfg=readCfg();
     const today=new Date().toISOString().slice(0,10);
-    if(state.day!==today){state.day=today;state.dailyPnl=0;}
-    if(state.dailyPnl<=-Math.abs(num(cfg.daily))) return;
+    if(state.day!==today){state.day=today;state.dailyPnl=0;persist()}
+    if(!price||state.open.length>=num(cfg.maxOpen)||state.open.some(p=>p.symbol===symbol))return;
+    if(state.dailyPnl<=-Math.abs(num(cfg.daily))){alert('Limite di perdita giornaliera raggiunto: nuovi ingressi bloccati.');return}
     const amount=Math.min(num(cfg.amount),num(cfg.capital));
+    if(amount<=0)return;
     state.open.push({id:Date.now(),symbol,entry:price,qty:amount/price,amount,
-      sl:price*(1-num(cfg.sl)/100),tp:price*(1+num(cfg.tp)/100),openedAt:new Date().toISOString()});
+      sl:price*(1-num(cfg.sl)/100),tp:price*(1+num(cfg.tp)/100),feeRate:feeRate(),openedAt:new Date().toISOString()});
     persist();render();
   }
-  function render() {
-    const openPnl=state.open.reduce((a,p)=>a+((mark(p.symbol)??p.entry)-p.entry)*p.qty,0);
-    const closed=state.history.reduce((a,p)=>a+p.pnl,0), total=openPnl+closed;
-    if($('mOpen')) $('mOpen').textContent=state.open.length;
-    if($('mPnl')) {$('mPnl').textContent=(total>=0?'+':'')+eur(total);$('mPnl').style.color=total>=0?'var(--green)':'var(--amber)';}
-    if($('positions')) $('positions').innerHTML=state.open.length?state.open.map(p=>{
-      const price=mark(p.symbol)??p.entry,pnl=(price-p.entry)*p.qty;
-      return '<div class="signal"><div class="signal-title"><b>'+safe(p.symbol)+'</b><b>'+eur(pnl)+'</b></div><div class="signal-meta">Ingresso '+eur(p.entry)+' · Prezzo '+eur(price)+'<br>Stop '+eur(p.sl)+' · Target '+eur(p.tp)+' · Importo '+eur(p.amount)+'</div><button class="secondary" data-paper-close="'+p.id+'">Chiudi</button></div>';
+  function render(){
+    const openPnl=state.open.reduce((a,p)=>a+tradePnl(p,mark(p.symbol)??p.entry),0);
+    const closed=state.history.reduce((a,p)=>a+num(p.pnl),0),total=openPnl+closed;
+    if($('mOpen'))$('mOpen').textContent=state.open.length;
+    if($('mPnl')){$('mPnl').textContent=(total>=0?'+':'')+eur(total);$('mPnl').style.color=total>=0?'var(--green)':'var(--amber)'}
+    if($('positions'))$('positions').innerHTML=state.open.length?state.open.map(p=>{
+      const price=mark(p.symbol)??p.entry,pnl=tradePnl(p,price);
+      return '<div class="signal"><div class="signal-title"><b>'+safe(p.symbol)+'</b><b>'+eur(pnl)+'</b></div><div class="signal-meta">Ingresso '+eur(p.entry)+' · Prezzo '+eur(price)+'<br>Stop '+eur(p.sl)+' · Target '+eur(p.tp)+' · Importo '+eur(p.amount)+'<br>Commissione stimata per lato '+(p.feeRate*100).toFixed(3)+'%</div><button class="secondary" data-paper-close="'+p.id+'">Chiudi</button></div>';
     }).join(''):'<div class="muted">Nessuna posizione aperta.</div>';
-    if($('history')) $('history').innerHTML=state.history.length?state.history.slice(0,12).map(p=>'<div class="kv"><span>'+safe(p.symbol)+' · '+safe(p.reason)+'<br><small>'+new Date(p.closedAt).toLocaleString('it-IT')+'</small></span><b>'+eur(p.pnl)+'</b></div>').join(''):'<div class="muted">Ancora nessuna operazione.</div>';
-    document.querySelectorAll('[data-paper-close]').forEach(b=>b.onclick=()=>{
-      const p=state.open.find(x=>x.id===Number(b.dataset.paperClose));
-      if(p) close(p.id,mark(p.symbol)??p.entry,'Chiusura manuale');
-    });
+    const wins=state.history.filter(p=>p.pnl>0),losses=state.history.filter(p=>p.pnl<0),n=state.history.length;
+    const winRate=n?wins.length/n*100:0,avgWin=wins.length?wins.reduce((a,p)=>a+p.pnl,0)/wins.length:0,avgLoss=losses.length?losses.reduce((a,p)=>a+p.pnl,0)/losses.length:0;
+    const profitFactor=losses.length? wins.reduce((a,p)=>a+p.pnl,0)/Math.abs(losses.reduce((a,p)=>a+p.pnl,0)) : (wins.length?'n.d.':'n.d.');
+    if($('stats'))$('stats').innerHTML=n?'<div class="kv"><span>Operazioni concluse</span><b>'+n+'</b></div><div class="kv"><span>Operazioni vincenti</span><b>'+wins.length+'</b></div><div class="kv"><span>Win rate</span><b>'+winRate.toFixed(1)+'%</b></div><div class="kv"><span>Profitto medio</span><b>'+eur(avgWin)+'</b></div><div class="kv"><span>Perdita media</span><b>'+eur(avgLoss)+'</b></div><div class="kv"><span>Profit factor</span><b>'+profitFactor.toLocaleString('it-IT',{maximumFractionDigits:2})+'</b></div><div class="kv"><span>P/L netto chiuso</span><b>'+eur(closed)+'</b></div><div class="kv"><span>P/L giornaliero realizzato</span><b>'+eur(state.dailyPnl)+'</b></div>':'<div class="muted">Le statistiche appariranno dopo le prime chiusure.</div>';
+    if($('history'))$('history').innerHTML=n?state.history.slice(0,12).map(p=>'<div class="kv"><span>'+safe(p.symbol)+' · '+safe(p.reason)+'<br><small>'+new Date(p.closedAt).toLocaleString('it-IT')+' · costi '+eur(p.fees)+'</small></span><b>'+eur(p.pnl)+'</b></div>').join(''):'<div class="muted">Ancora nessuna operazione.</div>';
+    document.querySelectorAll('[data-paper-close]').forEach(b=>b.onclick=()=>{const p=state.open.find(x=>x.id===Number(b.dataset.paperClose));if(p)close(p.id,mark(p.symbol)??p.entry,'Chiusura manuale')});
   }
-  async function refresh() {
-    const rows=await tickers();
-    prices={};
-    for(const t of rows) if(t.symbol) prices[t.symbol]=num(t.last_price)||num(t.mid);
-    for(const p of [...state.open]) {
-      const price=mark(p.symbol); if(price===null) continue;
-      if(price<=p.sl) close(p.id,price,'Stop loss');
-      else if(price>=p.tp) close(p.id,price,'Take profit');
-    }
-    render();
+  async function refresh(){
+    if(busy)return;busy=true;
+    try{
+      cfg=readCfg();
+      const result=await window.RSProviders.active().getTickers(),rows=Array.isArray(result.data)?result.data:[];
+      prices={};for(const t of rows)if(t.symbol)prices[t.symbol]=num(t.last_price)||num(t.mid);
+      for(const p of [...state.open]){const price=mark(p.symbol);if(price===null)continue;if(price<=p.sl)close(p.id,price,'Stop loss');else if(price>=p.tp)close(p.id,price,'Take profit')}
+      render();
+    }catch(e){/* scanner mostra già lo stato del feed; il paper resta conservato */}
+    finally{busy=false}
   }
   document.addEventListener('click',e=>{
-    const b=e.target.closest('[data-entry]'); if(!b)return;
-    const symbol=b.dataset.entry,price=num(b.dataset.price);
-    if(state.open.length>=num(cfg.maxOpen)){alert('Limite posizioni contemporanee raggiunto.');return;}
-    if(state.dailyPnl<=-Math.abs(num(cfg.daily))){alert('Limite di perdita giornaliera raggiunto.');return;}
-    if(confirm('Aprire una posizione SIMULATA su '+symbol+' per '+eur(cfg.amount)+'?')) open(symbol,price);
+    const b=e.target.closest('[data-entry]');if(!b)return;
+    cfg=readCfg();const symbol=b.dataset.entry,price=num(b.dataset.price);
+    if(state.open.length>=num(cfg.maxOpen)){alert('Limite posizioni contemporanee raggiunto.');return}
+    if(state.dailyPnl<=-Math.abs(num(cfg.daily))){alert('Limite di perdita giornaliera raggiunto.');return}
+    if(confirm('Aprire una posizione SIMULATA su '+symbol+' per '+eur(cfg.amount)+'?'))open(symbol,price);
   });
-  const oldRender=window.renderSignals;
-  const observer=new MutationObserver(()=>{
-    document.querySelectorAll('#signals .signal').forEach(el=>{
-      if(el.querySelector('[data-entry]')) return;
-      const title=el.querySelector('.signal-title'), badge=title?.querySelector('.tag');
-      const match=title?.querySelector('b')?.textContent;
-      if(!match || !badge?.textContent.includes('100/100')) return;
-      const priceText=el.querySelector('.signal-meta')?.textContent.match(/Prezzo ([0-9.,]+) €/);
-      if(!priceText)return;
-      const price=Number(priceText[1].replace(/\./g,'').replace(',','.'));
-      const btn=document.createElement('button');btn.textContent='Apri paper trade';
-      btn.dataset.entry=match;btn.dataset.price=String(price);el.appendChild(btn);
-    });
-  });
-  const target=$('signals'); if(target) observer.observe(target,{childList:true,subtree:true});
-  document.addEventListener('change',e=>{
-    if(e.target.id==='save') { try{cfg={...cfg,...JSON.parse(localStorage.getItem('rs-config')||'{}')};}catch{} }
-  });
-  render();refresh();setInterval(()=>{if(document.visibilityState==='visible')refresh();},5000);
+  const saveButton=$('save');
+  if(saveButton)saveButton.addEventListener('click',()=>setTimeout(()=>{cfg=readCfg();render()},0));
+  render();refresh();setInterval(()=>{if(document.visibilityState==='visible')refresh()},10000);
 })();

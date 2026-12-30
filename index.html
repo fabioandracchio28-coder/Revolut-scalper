@@ -25,7 +25,7 @@ nav{position:fixed;bottom:0;left:0;right:0;background:#101925f7;border-top:1px s
 @media(min-width:650px){.grid{grid-template-columns:repeat(4,1fr)}.fields{grid-template-columns:repeat(3,1fr)}}
 .status-live{color:var(--green)}.status-error{color:var(--amber)}.signal{padding:12px 0;border-bottom:1px solid var(--line)}.signal:last-child{border:0}.signal-title{display:flex;justify-content:space-between;gap:8px;align-items:center}.signal-meta{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.55}.tag{font-size:11px;border-radius:20px;padding:4px 8px;background:#1b2b3a;color:var(--muted)}.tag.good{color:var(--green);background:#123126}.tag.warn{color:var(--amber);background:#352a17}
 </style></head><body>
-<header><div class="wrap row"><div><div class="brand">◈ REVOLUT <span>SCALPER</span></div><div class="sub">Assistente scalping · EUR · v2.4</div></div><span class="pill">SIMULAZIONE</span></div></header>
+<header><div class="wrap row"><div><div class="brand">◈ REVOLUT <span>SCALPER</span></div><div class="sub">Assistente scalping · EUR · v2.5</div></div><span class="pill">SIMULAZIONE</span></div></header>
 <main>
 <section id="home" class="page active"><h1>Dashboard</h1><div class="muted">Panoramica del tuo assistente</div>
 <div class="grid"><div class="card"><div class="label">Capitale iniziale</div><div class="metric" id="mCapital">500 €</div></div><div class="card"><div class="label">Importo per trade</div><div class="metric" id="mAmount">50 €</div></div><div class="card"><div class="label">Posizioni aperte</div><div class="metric" id="mOpen">0</div></div><div class="card"><div class="label">P/L paper</div><div class="metric" id="mPnl">0,00 €</div></div></div>
@@ -35,6 +35,7 @@ nav{position:fixed;bottom:0;left:0;right:0;background:#101925f7;border-top:1px s
 
 <section id="scanner" class="page"><h1>Scanner EUR</h1><div class="muted">Ticker pubblici Revolut X · indicatori su candele a 5 minuti</div>
 <div class="card" style="margin-top:14px"><div class="row"><b id="marketStatus">Connessione in attesa</b><button id="refreshMarket" class="secondary">Aggiorna ora</button></div><div class="muted" id="marketUpdated" style="margin-top:6px">Nessun dato ancora ricevuto.</div><div class="kv"><span>Volume minimo 24h</span><b id="vVol"></b></div><div class="kv"><span>Spread massimo</span><b id="vSpread"></b></div><div class="kv"><span>Coppie EUR ricevute</span><b id="vCount"></b></div><div class="kv"><span>Analisi tecnica</span><b id="analysisCount">In attesa</b></div></div>
+<div class="card"><div class="row"><h2>Classifica opportunità</h2><span class="pill">Top 3 · punteggio tecnico</span></div><div class="muted" style="margin-bottom:10px">Le coppie sono ordinate in base a trend, pendenza EMA, momentum, RSI e volume. La classifica non è una previsione di rendimento.</div><div id="ranking"><div class="muted">In attesa delle prime analisi.</div></div></div>
 <div class="card"><div class="row"><h2>Opportunità analizzate</h2><span class="pill">EMA / RSI / volume</span></div><div id="signals"><div class="muted">In attesa delle prime candele.</div></div></div>
 <div class="card"><h2>Mercato filtrato</h2><div id="coinList"><div class="muted">Premi Aggiorna per leggere il mercato.</div></div></div>
 <div class="note">I ticker si aggiornano ogni 20 secondi quando la pagina è aperta. L'analisi delle candele viene eseguita in sequenza, rispettando almeno 1 secondo tra le richieste. EMA/RSI e volume sono indicatori tecnici, non garanzie di risultato. Nessun ordine viene inviato.</div></section>
@@ -108,8 +109,25 @@ function candleSignal(symbol, candles){
   return {symbol,price:closes.at(-1),fast,slow,rsi:rv,rel,latestVol:recentVol,avgVol,candleTime:latest.start,
     momentumPct,trend,slope,momentum,rsiOk,volumeOk,score,signal,candles:rows.length};
 }
+function renderRankings(){
+  const ranked=analysisRows.filter(x=>!x.error&&Number.isFinite(x.score)).slice().sort((a,b)=>b.score-a.score||b.momentumPct-a.momentumPct);
+  const top=ranked.slice(0,3);
+  const missing=x=>[
+    !x.trend?'EMA veloce sopra EMA lenta':null,
+    !x.slope?'Pendenza EMA positiva':null,
+    !x.momentum?'Momentum positivo':null,
+    !x.rsiOk?'RSI nel range':null,
+    !x.volumeOk?'Volume relativo sufficiente':null
+  ].filter(Boolean);
+  $('ranking').innerHTML=top.length?top.map((x,i)=>{
+    const gaps=missing(x);
+    const tier=x.score===100?'Tutte le condizioni confermate':x.score>=65?'Da osservare':'Setup debole';
+    return `<div class="signal"><div class="signal-title"><b>${i+1}. ${safe(x.symbol)}</b><span class="tag ${x.score===100?'good':x.score>=65?'warn':''}">${x.score}/100 · ${tier}</span></div><div class="signal-meta">Momentum 3 candele: ${x.momentumPct.toFixed(3)}% · RSI: ${x.rsi.toFixed(1)} · Volume: ${x.rel.toFixed(2)}x<br>${gaps.length?'Da confermare: '+gaps.map(safe).join(' · '):'Nessuna condizione mancante.'}</div></div>`;
+  }).join(''):'<div class="muted">Nessun dato tecnico valido al momento. Riprova quando il feed è disponibile.</div>';
+}
 function renderSignals(){
   $('analysisCount').textContent=analysisRows.length?`${analysisRows.length} analizzate`:'In attesa';
+  renderRankings();
   $('signals').innerHTML=analysisRows.length?analysisRows.map(x=>x.error?`<div class="signal"><div class="signal-title"><b>${safe(x.symbol)}</b><span class="tag warn">DATI INSUFFICIENTI</span></div><div class="signal-meta">${safe(x.error)}</div></div>`:`<div class="signal"><div class="signal-title"><b>${safe(x.symbol)}</b><span class="tag ${x.score===100?'good':x.score>=40?'warn':''}">${safe(x.signal)} · ${x.score}/100</span></div><div class="signal-meta">Prezzo ${priceFmt(x.price)} · EMA ${cfg.emaFast}: ${x.fast.toFixed(6)} · EMA ${cfg.emaSlow}: ${x.slow.toFixed(6)}<br>RSI ${x.rsi.toFixed(1)} · Volume relativo ${x.rel.toFixed(2)}x · Momentum 3 candele: ${x.momentumPct.toFixed(3)}%<br>Volume ultima candela: ${x.latestVol.toFixed(6)} · Media 20: ${x.avgVol.toFixed(6)} · Chiusura: ${new Date(x.candleTime+300000).toLocaleTimeString('it-IT')}<br>${x.trend?'EMA rialzista':'EMA non rialzista'} · ${x.slope?'EMA veloce in salita':'EMA veloce piatta/in discesa'} · ${x.momentum?'Momentum positivo':'Momentum negativo'} · ${x.rsiOk?'RSI nel range':'RSI fuori range'} · ${x.volumeOk?'Volume sufficiente':'Volume sotto soglia'}</div>${x.score===100?`<button data-entry="${safe(x.symbol)}" data-price="${x.price}">Apri paper trade</button>`:''}</div>`).join(''):'<div class="muted">Nessuna analisi ancora disponibile.</div>';
 }
 function renderMarket(){

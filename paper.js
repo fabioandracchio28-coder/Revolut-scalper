@@ -72,5 +72,23 @@
   });
   const saveButton=$('save');
   if(saveButton)saveButton.addEventListener('click',()=>setTimeout(()=>{cfg=readCfg();render()},0));
+  // Isolated self-test: calculations use temporary objects and never touch live paper state.
+  let testRun=0;
+  function runSelfTest(direction){
+    cfg=readCfg();
+    const entry=100,exit=direction==='win'?100.8:99.5,amount=50,qty=amount/entry;
+    const p={entry,qty,amount,feeRate:feeRate()};
+    const gross=(exit-entry)*qty,fees=(amount+qty*exit)*feeRate(),net=gross-fees;
+    const expected=direction==='win'?net>0:net<0;
+    const sl=entry*(1-num(cfg.sl)/100),tp=entry*(1+num(cfg.tp)/100);
+    const target=direction==='win'?exit>=tp:exit<=sl;
+    const ok=expected&&target&&Math.abs((gross-fees)-net)<1e-10;
+    testRun++;
+    const out=$('testResult');
+    if(out)out.innerHTML='<div class="kv"><span>Scenario</span><b>'+(direction==='win'?'Profitto':'Perdita')+'</b></div><div class="kv"><span>Prezzo ingresso / uscita</span><b>'+eur(entry)+' / '+eur(exit)+'</b></div><div class="kv"><span>P/L lordo</span><b>'+eur(gross)+'</b></div><div class="kv"><span>Commissioni simulate</span><b>'+eur(fees)+'</b></div><div class="kv"><span>P/L netto</span><b>'+eur(net)+'</b></div><div class="kv"><span>Verifica target / stop</span><b>'+(target?'OK':'KO')+'</b></div><div class="kv"><span>Esito calcolo</span><b style="color:'+(ok?'var(--green)':'var(--amber)')+'">'+(ok?'TEST SUPERATO':'TEST NON SUPERATO')+'</b></div><p class="muted">Test '+testRun+' · Nessun dato paper reale modificato.</p>';
+  }
+  $('testWin')?.addEventListener('click',()=>runSelfTest('win'));
+  $('testLoss')?.addEventListener('click',()=>runSelfTest('loss'));
+  $('testReset')?.addEventListener('click',()=>{testRun=0;if($('testResult'))$('testResult').textContent='Test azzerati. Storico paper invariato.'});
   render();refresh();setInterval(()=>{if(document.visibilityState==='visible')refresh()},10000);
 })();

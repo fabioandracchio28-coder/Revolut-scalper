@@ -1,4 +1,4 @@
-const CACHE='revolut-scalper-v2-1';
+const CACHE='revolut-scalper-v2-2';
 const ASSETS=['./','./index.html','./manifest.webmanifest','./icon.svg','./providers.js','./paper.js'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting()));

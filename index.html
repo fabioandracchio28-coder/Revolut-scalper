@@ -44,6 +44,7 @@ nav{position:fixed;bottom:0;left:0;right:0;background:#101925f7;border-top:1px s
 <div class="card"><h2>Protezione</h2><div class="kv"><span>Perdita massima giornaliera</span><b id="vDaily"></b></div><div class="kv"><span>Stop loss</span><b id="vSL"></b></div><div class="kv"><span>Take profit</span><b id="vTP"></b></div><div class="kv"><span>Operazioni contemporanee</span><b id="vOpen"></b></div></div></section>
 
 <section id="settings" class="page"><h1>Impostazioni</h1><div class="muted">Parametri modificabili e salvati sul dispositivo</div>
+<div class="card" style="margin-top:14px"><h2>Provider di mercato</h2><div class="field"><label>Exchange collegato</label><select id="provider"><option value="revolut">Revolut X · collegato</option><option value="binance" disabled>Binance · connettore in preparazione</option><option value="kraken" disabled>Kraken · connettore in preparazione</option></select></div><div class="muted" id="providerStatus">Il motore usa un’interfaccia comune: il connettore dell’exchange può essere sostituito senza riscrivere indicatori e impostazioni.</div></div>
 <div class="card" style="margin-top:14px"><h2>Capitale e rischio</h2><div class="fields">
 <div class="field"><label>Capitale (€)</label><input id="capital" type="number" min="50" step="50"></div>
 <div class="field"><label>Importo per operazione (€)</label><input id="amount" type="number" min="10" step="10"></div>
@@ -61,11 +62,12 @@ nav{position:fixed;bottom:0;left:0;right:0;background:#101925f7;border-top:1px s
 <button id="save">Salva impostazioni</button> <button class="secondary" id="reset">Ripristina</button><div class="muted" id="msg" style="margin-top:10px"></div></section>
 </main>
 <nav><div class="nav"><button class="active" data-page="home">⌂<br>Home</button><button data-page="scanner">⌕<br>Scanner</button><button data-page="trading">⇄<br>Trading</button><button data-page="settings">⚙<br>Impostazioni</button></div></nav>
+<script src="./providers.js"></script>
 <script>
 const defaults={capital:500,amount:50,daily:10,maxOpen:1,volume:100000,spread:.15,coinCount:10,emaFast:9,emaSlow:20,rsiPeriod:14,rsiMin:50,rsiMax:68,volumeFactor:1.2,sl:.5,tp:.8};
 let saved={};try{saved=JSON.parse(localStorage.getItem('rs-config')||'{}')||{}}catch(e){}
 let cfg={...defaults,...saved}, marketRows=[], marketUpdatedAt=null, marketBusy=false, analysisBusy=false, analysisRows=[], lastCandleAnalysis=0;
-const API='https://revolut-scalper-feed.fabio-andracchio28.workers.dev';
+const provider=()=>window.RSProviders.active();
 const $=id=>document.getElementById(id), eur=n=>Number(n).toLocaleString('it-IT',{maximumFractionDigits:2})+' €';
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0};
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -100,11 +102,11 @@ function renderMarket(){
   $('marketStatus').textContent=marketUpdatedAt?'Feed pubblico collegato':'Feed non collegato';$('marketStatus').className=marketUpdatedAt?'status-live':'status-error';
   if(marketUpdatedAt){const stamp=marketUpdatedAt.toLocaleTimeString('it-IT');$('marketUpdated').textContent='Ultimo ticker: '+stamp+' · '+marketRows.length+' coppie EUR ricevute';$('scanTime').textContent='Ticker Revolut X aggiornati alle '+stamp;}
 }
-function render(){ $('mCapital').textContent=eur(cfg.capital);$('mAmount').textContent=eur(cfg.amount);$('vVol').textContent=eur(cfg.volume);$('vSpread').textContent=cfg.spread+'%';$('vDaily').textContent=eur(cfg.daily);$('vSL').textContent=cfg.sl+'%';$('vTP').textContent=cfg.tp+'%';$('vOpen').textContent=cfg.maxOpen;Object.keys(defaults).forEach(k=>$(k).value=cfg[k]);renderMarket();renderSignals() }
+function render(){ $('provider').value=window.RSProviders.activeId(); $('mCapital').textContent=eur(cfg.capital);$('mAmount').textContent=eur(cfg.amount);$('vVol').textContent=eur(cfg.volume);$('vSpread').textContent=cfg.spread+'%';$('vDaily').textContent=eur(cfg.daily);$('vSL').textContent=cfg.sl+'%';$('vTP').textContent=cfg.tp+'%';$('vOpen').textContent=cfg.maxOpen;Object.keys(defaults).forEach(k=>$(k).value=cfg[k]);renderMarket();renderSignals() }
 function go(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===p));document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));scrollTo(0,0)}
 async function loadMarket(){
   if(marketBusy)return;marketBusy=true;
-  try{const res=await fetch(API+'/tickers',{cache:'no-store',headers:{'Accept':'application/json'}});if(!res.ok)throw new Error(res.status===429?'Limite temporaneo API (429).':'Risposta API HTTP '+res.status);const json=await res.json();if(!Array.isArray(json.data))throw new Error('Formato risposta API non riconosciuto.');marketRows=json.data.filter(t=>String(t.symbol||'').endsWith('/EUR')&&num(t.last_price||t.mid)>0).sort((a,b)=>num(b.quote_volume_24h)-num(a.quote_volume_24h));marketUpdatedAt=new Date();renderMarket();
+  try{const json=await provider().getTickers();if(!Array.isArray(json.data))throw new Error('Formato risposta API non riconosciuto.');marketRows=json.data.filter(t=>String(t.symbol||'').endsWith('/EUR')&&num(t.last_price||t.mid)>0).sort((a,b)=>num(b.quote_volume_24h)-num(a.quote_volume_24h));marketUpdatedAt=new Date();renderMarket();
   }catch(e){$('marketStatus').textContent='Feed non disponibile: '+(e.message||'errore');$('marketStatus').className='status-error';$('marketUpdated').textContent='Riprova tra qualche secondo.';$('scanTime').textContent='Feed non disponibile: '+(e.message||'errore');}
   finally{marketBusy=false}
 }
@@ -114,9 +116,7 @@ async function analyzeCandidates(){
   for(let i=0;i<candidates.length;i++){
     const symbol=String(candidates[i].symbol||'').replace('/','-');
     try{
-      const res=await fetch(`${API}/candles/${encodeURIComponent(symbol)}?interval=5`,{cache:'no-store',headers:{'Accept':'application/json'}});
-      if(!res.ok)throw new Error('HTTP '+res.status);
-      const json=await res.json();results.push(candleSignal(candidates[i].symbol,json.data));
+      const json=await provider().getCandles(symbol,5);results.push(candleSignal(candidates[i].symbol,json.data));
     }catch(e){results.push({symbol:candidates[i].symbol,error:'Lettura candele non riuscita ('+e.message+')'});}
     if(i<candidates.length-1)await wait(1100);
   }
@@ -125,6 +125,7 @@ async function analyzeCandidates(){
 async function refreshAll(){await loadMarket();if(marketRows.length)await analyzeCandidates()}
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page));document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
 $('save').onclick=()=>{let n={};Object.keys(defaults).forEach(k=>n[k]=Number($(k).value));if(n.amount>n.capital||n.emaFast>=n.emaSlow||n.rsiMin>=n.rsiMax||n.coinCount<1||n.spread<=0||n.rsiPeriod<2||n.emaFast<2||n.emaSlow<3){$('msg').textContent='Controlla importo, EMA, RSI, numero coppie e spread.';return}cfg=n;localStorage.setItem('rs-config',JSON.stringify(cfg));analysisRows=[];render();$('msg').textContent='Impostazioni salvate. Aggiorno l’analisi tecnica…';refreshAll()};
+$('provider').onchange=()=>{const p=window.RSProviders.get($('provider').value);$('providerStatus').textContent=p&&p.ready?'Provider selezionato.':'Questo connettore non è ancora configurato.';};
 $('reset').onclick=()=>{cfg={...defaults};localStorage.setItem('rs-config',JSON.stringify(cfg));analysisRows=[];render();$('msg').textContent='Valori iniziali ripristinati.'};
 $('refresh').onclick=refreshAll;$('refreshMarket').onclick=refreshAll;
 render();refreshAll();

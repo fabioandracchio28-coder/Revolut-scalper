@@ -25,7 +25,7 @@ nav{position:fixed;bottom:0;left:0;right:0;background:#101925f7;border-top:1px s
 @media(min-width:650px){.grid{grid-template-columns:repeat(4,1fr)}.fields{grid-template-columns:repeat(3,1fr)}}
 .status-live{color:var(--green)}.status-error{color:var(--amber)}.signal{padding:12px 0;border-bottom:1px solid var(--line)}.signal:last-child{border:0}.signal-title{display:flex;justify-content:space-between;gap:8px;align-items:center}.signal-meta{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.55}.tag{font-size:11px;border-radius:20px;padding:4px 8px;background:#1b2b3a;color:var(--muted)}.tag.good{color:var(--green);background:#123126}.tag.warn{color:var(--amber);background:#352a17}
 </style></head><body>
-<header><div class="wrap row"><div><div class="brand">◈ REVOLUT <span>SCALPER</span></div><div class="sub">Assistente scalping · EUR · v2.2</div></div><span class="pill">SIMULAZIONE</span></div></header>
+<header><div class="wrap row"><div><div class="brand">◈ REVOLUT <span>SCALPER</span></div><div class="sub">Assistente scalping · EUR · v2.3</div></div><span class="pill">SIMULAZIONE</span></div></header>
 <main>
 <section id="home" class="page active"><h1>Dashboard</h1><div class="muted">Panoramica del tuo assistente</div>
 <div class="grid"><div class="card"><div class="label">Capitale iniziale</div><div class="metric" id="mCapital">500 €</div></div><div class="card"><div class="label">Importo per trade</div><div class="metric" id="mAmount">50 €</div></div><div class="card"><div class="label">Posizioni aperte</div><div class="metric" id="mOpen">0</div></div><div class="card"><div class="label">P/L paper</div><div class="metric" id="mPnl">0,00 €</div></div></div>
@@ -68,7 +68,7 @@ const defaults={capital:500,amount:50,daily:10,maxOpen:1,volume:100000,spread:.1
 let saved={};try{saved=JSON.parse(localStorage.getItem('rs-config')||'{}')||{}}catch(e){}
 let cfg={...defaults,...saved}, marketRows=[], marketUpdatedAt=null, marketBusy=false, analysisBusy=false, analysisRows=[], lastCandleAnalysis=0;
 const provider=()=>window.RSProviders.active();
-const $=id=>document.getElementById(id), eur=n=>Number(n).toLocaleString('it-IT',{maximumFractionDigits:2})+' €';
+const $=id=>document.getElementById(id), eur=n=>Number(n).toLocaleString('it-IT',{maximumFractionDigits:2})+' €', priceFmt=n=>{const v=Number(n);if(!Number.isFinite(v))return 'n/d';const d=v>=100?2:v>=1?4:v>=0.01?6:v>=0.0001?8:10;return v.toLocaleString('it-IT',{minimumFractionDigits:Math.min(2,d),maximumFractionDigits:d})+' €'};
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0};
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function changePct(t){const last=num(t.last_price)||num(t.mid),delta=num(t.price_change_24h),previous=last-delta;return previous>0?delta/previous*100:null}
@@ -76,7 +76,7 @@ function pct(v){return v===null?'n/d':(v>=0?'+':'')+num(v).toLocaleString('it-IT
 function safe(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function spreadOf(t){const bid=num(t.bid),ask=num(t.ask),mid=num(t.mid)||(bid+ask)/2;return mid>0&&bid>0&&ask>0?(ask-bid)/mid*100:null}
 function qualifies(t){return num(t.quote_volume_24h)>=num(cfg.volume)&&spreadOf(t)!==null&&spreadOf(t)<=num(cfg.spread)}
-function coin(t){const sp=spreadOf(t),ok=qualifies(t),price=num(t.last_price)||num(t.mid);return `<div class="coin"><div style="min-width:0"><b>${safe(t.symbol)}</b><div class="coin-meta">Prezzo ${eur(price)} · Spread ${sp===null?'n/d':sp.toLocaleString('it-IT',{maximumFractionDigits:3})+'%'}<br>Volume 24h ${eur(t.quote_volume_24h)} · 24h ${pct(changePct(t))}</div></div><div style="text-align:right;white-space:nowrap"><b class="${ok?'score':''}">${ok?'FILTRATA':'ESCLUSA'}</b><div class="coin-meta">${pct(changePct(t))}</div></div></div>`}
+function coin(t){const sp=spreadOf(t),ok=qualifies(t),price=num(t.last_price)||num(t.mid);return `<div class="coin"><div style="min-width:0"><b>${safe(t.symbol)}</b><div class="coin-meta">Prezzo ${priceFmt(price)} · Spread ${sp===null?'n/d':sp.toLocaleString('it-IT',{maximumFractionDigits:3})+'%'}<br>Volume 24h ${eur(t.quote_volume_24h)} · 24h ${pct(changePct(t))}</div></div><div style="text-align:right;white-space:nowrap"><b class="${ok?'score':''}">${ok?'FILTRATA':'ESCLUSA'}</b><div class="coin-meta">${pct(changePct(t))}</div></div></div>`}
 function ema(values,period){if(values.length<period)return null;const k=2/(period+1);let value=values.slice(0,period).reduce((a,b)=>a+b,0)/period;for(let i=period;i<values.length;i++)value=values[i]*k+value*(1-k);return value}
 function rsi(values,period){if(values.length<=period)return null;let gain=0,loss=0;for(let i=1;i<=period;i++){const d=values[i]-values[i-1];if(d>0)gain+=d;else loss-=d}let avgG=gain/period,avgL=loss/period;for(let i=period+1;i<values.length;i++){const d=values[i]-values[i-1];avgG=(avgG*(period-1)+Math.max(d,0))/period;avgL=(avgL*(period-1)+Math.max(-d,0))/period}if(avgL===0)return 100;return 100-(100/(1+avgG/avgL))}
 function candleSignal(symbol, candles){

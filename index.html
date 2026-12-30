@@ -25,7 +25,7 @@ nav{position:fixed;bottom:0;left:0;right:0;background:#101925f7;border-top:1px s
 @media(min-width:650px){.grid{grid-template-columns:repeat(4,1fr)}.fields{grid-template-columns:repeat(3,1fr)}}
 .status-live{color:var(--green)}.status-error{color:var(--amber)}.signal{padding:12px 0;border-bottom:1px solid var(--line)}.signal:last-child{border:0}.signal-title{display:flex;justify-content:space-between;gap:8px;align-items:center}.signal-meta{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.55}.tag{font-size:11px;border-radius:20px;padding:4px 8px;background:#1b2b3a;color:var(--muted)}.tag.good{color:var(--green);background:#123126}.tag.warn{color:var(--amber);background:#352a17}
 </style></head><body>
-<header><div class="wrap row"><div><div class="brand">◈ REVOLUT <span>SCALPER</span></div><div class="sub">Assistente scalping · EUR · v2.5</div></div><span class="pill">SIMULAZIONE</span></div></header>
+<header><div class="wrap row"><div><div class="brand">◈ REVOLUT <span>SCALPER</span></div><div class="sub">Assistente scalping · EUR · v2.6</div></div><span class="pill">SIMULAZIONE</span></div></header>
 <main>
 <section id="home" class="page active"><h1>Dashboard</h1><div class="muted">Panoramica del tuo assistente</div>
 <div class="grid"><div class="card"><div class="label">Capitale iniziale</div><div class="metric" id="mCapital">500 €</div></div><div class="card"><div class="label">Importo per trade</div><div class="metric" id="mAmount">50 €</div></div><div class="card"><div class="label">Posizioni aperte</div><div class="metric" id="mOpen">0</div></div><div class="card"><div class="label">P/L paper</div><div class="metric" id="mPnl">0,00 €</div></div></div>
@@ -51,6 +51,7 @@ nav{position:fixed;bottom:0;left:0;right:0;background:#101925f7;border-top:1px s
 <div class="field"><label>Importo per operazione (€)</label><input id="amount" type="number" min="10" step="10"></div>
 <div class="field"><label>Perdita massima giornaliera (€)</label><input id="daily" type="number" min="1"></div>
 <div class="field"><label>Operazioni contemporanee</label><select id="maxOpen"><option>1</option><option>2</option><option>3</option></select></div></div></div>
+<div class="card"><h2>Riepilogo esposizione</h2><div class="kv"><span>Quota di capitale per operazione</span><b id="exposurePct">10%</b></div><div class="kv"><span>Perdita teorica allo stop, commissioni incluse</span><b id="stopRisk">0,35 €</b></div><div class="muted" style="margin-top:8px">Stima basata su stop loss e commissione per lato impostati. Non include spread, slippage o esecuzioni peggiori del previsto; non è una perdita massima garantita.</div></div>
 <div class="card"><h2>Scanner e liquidità</h2><div class="fields">
 <div class="field"><label>Volume minimo 24h (€)</label><input id="volume" type="number" step="10000"></div>
 <div class="field"><label>Spread massimo (%)</label><input id="spread" type="number" step=".01"></div>
@@ -138,7 +139,8 @@ function renderMarket(){
   $('marketStatus').textContent=marketUpdatedAt?'Feed pubblico collegato':'Feed non collegato';$('marketStatus').className=marketUpdatedAt?'status-live':'status-error';
   if(marketUpdatedAt){const stamp=marketUpdatedAt.toLocaleTimeString('it-IT');$('marketUpdated').textContent='Ultimo ticker: '+stamp+' · '+marketRows.length+' coppie EUR ricevute';$('scanTime').textContent='Ticker Revolut X aggiornati alle '+stamp;}
 }
-function render(){ $('provider').value=window.RSProviders.activeId(); $('mCapital').textContent=eur(cfg.capital);$('mAmount').textContent=eur(cfg.amount);$('vVol').textContent=eur(cfg.volume);$('vSpread').textContent=cfg.spread+'%';$('vDaily').textContent=eur(cfg.daily);$('vSL').textContent=cfg.sl+'%';$('vTP').textContent=cfg.tp+'%';$('vOpen').textContent=cfg.maxOpen;Object.keys(defaults).forEach(k=>$(k).value=cfg[k]);renderMarket();renderSignals() }
+function renderExposure(){const pct=cfg.capital>0?cfg.amount/cfg.capital*100:0;const risk=cfg.amount*(Number(cfg.sl)/100+2*Number(cfg.fee)/100);$('exposurePct').textContent=pct.toFixed(1)+'%';$('stopRisk').textContent=eur(risk);}
+function render(){ $('provider').value=window.RSProviders.activeId(); $('mCapital').textContent=eur(cfg.capital);$('mAmount').textContent=eur(cfg.amount);renderExposure();$('vVol').textContent=eur(cfg.volume);$('vSpread').textContent=cfg.spread+'%';$('vDaily').textContent=eur(cfg.daily);$('vSL').textContent=cfg.sl+'%';$('vTP').textContent=cfg.tp+'%';$('vOpen').textContent=cfg.maxOpen;Object.keys(defaults).forEach(k=>$(k).value=cfg[k]);renderMarket();renderSignals() }
 function go(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===p));document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));scrollTo(0,0)}
 async function loadMarket(){
   if(marketBusy)return;marketBusy=true;
@@ -161,7 +163,7 @@ async function analyzeCandidates(){
 }
 async function refreshAll(){await loadMarket();if(marketRows.length)await analyzeCandidates()}
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page));document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
-$('save').onclick=()=>{let n={};Object.keys(defaults).forEach(k=>n[k]=Number($(k).value));if(n.amount>n.capital||n.emaFast>=n.emaSlow||n.rsiMin>=n.rsiMax||n.coinCount<1||n.spread<=0||n.fee<0||n.rsiPeriod<2||n.emaFast<2||n.emaSlow<3){$('msg').textContent='Controlla importo, EMA, RSI, numero coppie e spread.';return}cfg=n;localStorage.setItem('rs-config',JSON.stringify(cfg));analysisRows=[];render();$('msg').textContent='Impostazioni salvate. Aggiorno l’analisi tecnica…';refreshAll()};
+$('save').onclick=()=>{let n={};Object.keys(defaults).forEach(k=>n[k]=Number($(k).value));if(n.capital<50||n.amount<10||n.amount>n.capital||n.daily<=0||n.sl<=0||n.tp<=0||n.emaFast>=n.emaSlow||n.rsiMin>=n.rsiMax||n.coinCount<1||n.spread<=0||n.fee<0||n.rsiPeriod<2||n.emaFast<2||n.emaSlow<3){$('msg').textContent='Controlla capitale (min. 50 €), importo (min. 10 € e non superiore al capitale), perdita giornaliera, stop, target e indicatori.';return}cfg=n;localStorage.setItem('rs-config',JSON.stringify(cfg));analysisRows=[];render();$('msg').textContent='Impostazioni salvate. Aggiorno l’analisi tecnica…';refreshAll()};
 $('provider').onchange=()=>{const p=window.RSProviders.get($('provider').value);$('providerStatus').textContent=p&&p.ready?'Provider selezionato.':'Questo connettore non è ancora configurato.';};
 $('reset').onclick=()=>{cfg={...defaults};localStorage.setItem('rs-config',JSON.stringify(cfg));analysisRows=[];render();$('msg').textContent='Valori iniziali ripristinati.'};
 $('refresh').onclick=refreshAll;$('refreshMarket').onclick=refreshAll;

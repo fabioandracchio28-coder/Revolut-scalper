@@ -4,7 +4,7 @@
   const num=v=>Number.isFinite(Number(v))?Number(v):0;
   const eur=v=>num(v).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
   const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const readCfg=()=>{let x={capital:500,amount:50,daily:10,maxOpen:1,sl:.5,tp:.8,fee:.1};try{x={...x,...JSON.parse(localStorage.getItem('rs-config')||'{}')}}catch{}return x};
+  const readCfg=()=>{let x={capital:500,amount:50,daily:10,maxOpen:1,sl:.5,tp:.8,fee:.09};try{x={...x,...JSON.parse(localStorage.getItem('rs-config')||'{}')}}catch{}return x};
   let cfg=readCfg();
   let state={open:[],history:[],day:new Date().toISOString().slice(0,10),dailyPnl:0};
   try{state={...state,...JSON.parse(localStorage.getItem('rs-paper')||'{}')}}catch{}
@@ -65,7 +65,7 @@
     }catch(e){/* scanner mostra già lo stato del feed; il paper resta conservato */}
     finally{busy=false}
   }
-  document.addEventListener('click',e=>{
+  document.addEventListener('click',async e=>{
     const b=e.target.closest('[data-entry]');if(!b)return;
     cfg=readCfg();const symbol=b.dataset.entry,price=num(b.dataset.price);
     if(state.open.length>=num(cfg.maxOpen)){alert('Limite posizioni contemporanee raggiunto.');return}

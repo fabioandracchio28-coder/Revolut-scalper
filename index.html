@@ -25,7 +25,7 @@ nav{position:fixed;bottom:0;left:0;right:0;background:#101925f7;border-top:1px s
 @media(min-width:650px){.grid{grid-template-columns:repeat(4,1fr)}.fields{grid-template-columns:repeat(3,1fr)}}
 .status-live{color:var(--green)}.status-error{color:var(--amber)}.signal{padding:12px 0;border-bottom:1px solid var(--line)}.signal:last-child{border:0}.signal-title{display:flex;justify-content:space-between;gap:8px;align-items:center}.signal-meta{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.55}.tag{font-size:11px;border-radius:20px;padding:4px 8px;background:#1b2b3a;color:var(--muted)}.tag.good{color:var(--green);background:#123126}.tag.warn{color:var(--amber);background:#352a17}
 </style></head><body>
-<header><div class="wrap row"><div><div class="brand">◈ REVOLUT <span>SCALPER</span></div><div class="sub">Assistente scalping · EUR · v2.0</div></div><span class="pill">SIMULAZIONE</span></div></header>
+<header><div class="wrap row"><div><div class="brand">◈ REVOLUT <span>SCALPER</span></div><div class="sub">Assistente scalping · EUR · v2.1</div></div><span class="pill">SIMULAZIONE</span></div></header>
 <main>
 <section id="home" class="page active"><h1>Dashboard</h1><div class="muted">Panoramica del tuo assistente</div>
 <div class="grid"><div class="card"><div class="label">Capitale iniziale</div><div class="metric" id="mCapital">500 €</div></div><div class="card"><div class="label">Importo per trade</div><div class="metric" id="mAmount">50 €</div></div><div class="card"><div class="label">Posizioni aperte</div><div class="metric" id="mOpen">0</div></div><div class="card"><div class="label">P/L paper</div><div class="metric" id="mPnl">0,00 €</div></div></div>
@@ -37,7 +37,7 @@ nav{position:fixed;bottom:0;left:0;right:0;background:#101925f7;border-top:1px s
 <div class="card" style="margin-top:14px"><div class="row"><b id="marketStatus">Connessione in attesa</b><button id="refreshMarket" class="secondary">Aggiorna ora</button></div><div class="muted" id="marketUpdated" style="margin-top:6px">Nessun dato ancora ricevuto.</div><div class="kv"><span>Volume minimo 24h</span><b id="vVol"></b></div><div class="kv"><span>Spread massimo</span><b id="vSpread"></b></div><div class="kv"><span>Coppie EUR ricevute</span><b id="vCount"></b></div><div class="kv"><span>Analisi tecnica</span><b id="analysisCount">In attesa</b></div></div>
 <div class="card"><div class="row"><h2>Opportunità analizzate</h2><span class="pill">EMA / RSI / volume</span></div><div id="signals"><div class="muted">In attesa delle prime candele.</div></div></div>
 <div class="card"><h2>Mercato filtrato</h2><div id="coinList"><div class="muted">Premi Aggiorna per leggere il mercato.</div></div></div>
-<div class="note">I ticker si aggiornano ogni 5 secondi quando la pagina è aperta. L'analisi delle candele viene eseguita in sequenza, rispettando almeno 1 secondo tra le richieste. EMA/RSI e volume sono indicatori tecnici, non garanzie di risultato. Nessun ordine viene inviato.</div></section>
+<div class="note">I ticker si aggiornano ogni 20 secondi quando la pagina è aperta. L'analisi delle candele viene eseguita in sequenza, rispettando almeno 1 secondo tra le richieste. EMA/RSI e volume sono indicatori tecnici, non garanzie di risultato. Nessun ordine viene inviato.</div></section>
 
 <section id="trading" class="page"><h1>Trading</h1><div class="muted">Proposte e posizioni</div>
 <div class="card" style="margin-top:14px"><div class="row"><b>Nessuna posizione aperta</b><span class="pill">Paper mode</span></div><p class="muted">Le posizioni sono simulate usando i prezzi pubblici. Nessun ordine viene inviato a Revolut.</p><div class="kv"><span>Ingresso</span><b>Con approvazione</b></div><div class="kv"><span>Uscita prevista</span><b>Automatica</b></div><div class="kv"><span>Ordini reali</span><b style="color:var(--amber)">Disabilitati</b></div></div>
@@ -80,11 +80,15 @@ function coin(t){const sp=spreadOf(t),ok=qualifies(t),price=num(t.last_price)||n
 function ema(values,period){if(values.length<period)return null;const k=2/(period+1);let value=values.slice(0,period).reduce((a,b)=>a+b,0)/period;for(let i=period;i<values.length;i++)value=values[i]*k+value*(1-k);return value}
 function rsi(values,period){if(values.length<=period)return null;let gain=0,loss=0;for(let i=1;i<=period;i++){const d=values[i]-values[i-1];if(d>0)gain+=d;else loss-=d}let avgG=gain/period,avgL=loss/period;for(let i=period+1;i<values.length;i++){const d=values[i]-values[i-1];avgG=(avgG*(period-1)+Math.max(d,0))/period;avgL=(avgL*(period-1)+Math.max(-d,0))/period}if(avgL===0)return 100;return 100-(100/(1+avgG/avgL))}
 function candleSignal(symbol, candles){
-  const rows=(Array.isArray(candles)?candles:[]).map(c=>({close:num(c.close),volume:num(c.volume),start:num(c.start)})).filter(c=>c.close>0).sort((a,b)=>a.start-b.start);
+  const all=(Array.isArray(candles)?candles:[]).map(c=>({close:num(c.close),volume:num(c.volume),start:num(c.start)})).filter(c=>c.close>0&&c.start>0).sort((a,b)=>a.start-b.start);
+  // Exclude the currently forming 5-minute candle; indicators use closed candles only.
+  const intervalMs=5*60*1000, now=Date.now();
+  const rows=all.filter(c=>c.start+intervalMs<=now);
   const closes=rows.map(c=>c.close), volumes=rows.map(c=>c.volume);
   const fast=ema(closes,Number(cfg.emaFast)), slow=ema(closes,Number(cfg.emaSlow)), rv=rsi(closes,Number(cfg.rsiPeriod));
-  if(fast===null||slow===null||rv===null||rows.length<Math.max(cfg.emaSlow,cfg.rsiPeriod)+2)return {symbol,error:'Storico insufficiente'};
-  const recentVol=volumes.at(-1), prior=volumes.slice(-21,-1), avgVol=prior.length?prior.reduce((a,b)=>a+b,0)/prior.length:0, rel=avgVol>0?recentVol/avgVol:0;
+  if(fast===null||slow===null||rv===null||rows.length<Math.max(cfg.emaSlow,cfg.rsiPeriod)+22)return {symbol,error:'Storico insufficiente: servono almeno 22 candele chiuse oltre al periodo degli indicatori'};
+  // Compare the most recent completed candle with the mean of the previous 20 completed candles.
+  const recentVol=volumes.at(-1), prior=volumes.slice(-21,-1), avgVol=prior.reduce((a,b)=>a+b,0)/20, rel=avgVol>0?recentVol/avgVol:0;
   const trend=fast>slow, rsiOk=rv>=Number(cfg.rsiMin)&&rv<=Number(cfg.rsiMax), volumeOk=rel>=Number(cfg.volumeFactor);
   const score=(trend?40:0)+(rsiOk?30:0)+(volumeOk?30:0);
   const signal=trend&&rsiOk&&volumeOk?'SETUP DA VALUTARE':trend&&rsiOk?'IN OSSERVAZIONE':'NESSUN SETUP';
@@ -112,7 +116,8 @@ async function loadMarket(){
 }
 async function analyzeCandidates(){
   if(analysisBusy||!marketRows.length)return;analysisBusy=true;$('analysisCount').textContent='Analisi in corso…';
-  const candidates=marketRows.filter(qualifies).slice(0,5), results=[];
+  const stableBases=new Set(['USDC','USDT','EURC','DAI','FDUSD','TUSD','PYUSD']);
+  const candidates=marketRows.filter(qualifies).filter(t=>!stableBases.has(String(t.symbol||'').split('/')[0])).slice(0,5), results=[];
   for(let i=0;i<candidates.length;i++){
     const symbol=String(candidates[i].symbol||'').replace('/','-');
     try{

@@ -1,0 +1,42 @@
+name: Refresh public Revolut X market feed
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: market-feed-refresh
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch public EEA tickers
+        env:
+          TICKER_URL: https://revx.revolut.com/api/1.0/public/tickers?region=EEA
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            --retry 2 --retry-delay 3 \
+            --header "Accept: application/json" \
+            "$TICKER_URL" -o response.json
+          jq -e '.data | type == "array"' response.json >/dev/null
+          jq --arg fetched_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{fetched_at: $fetched_at, data: .data}' response.json > market.json
+      - name: Commit refreshed market snapshot
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add market.json
+          if git diff --cached --quiet; then
+            echo "No market snapshot changes."
+            exit 0
+          fi
+          git commit -m "Refresh public market snapshot"
+          git push

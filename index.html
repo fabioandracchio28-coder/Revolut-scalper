@@ -28,7 +28,7 @@ nav{position:fixed;bottom:0;left:0;right:0;background:#101925f7;border-top:1px s
 <header><div class="wrap row"><div><div class="brand">◈ REVOLUT <span>SCALPER</span></div><div class="sub">Assistente scalping · EUR · v1.5</div></div><span class="pill">SIMULAZIONE</span></div></header>
 <main>
 <section id="home" class="page active"><h1>Dashboard</h1><div class="muted">Panoramica del tuo assistente</div>
-<div class="grid"><div class="card"><div class="label">Capitale</div><div class="metric" id="mCapital">500 €</div></div><div class="card"><div class="label">Importo per trade</div><div class="metric" id="mAmount">50 €</div></div><div class="card"><div class="label">Posizioni aperte</div><div class="metric">0</div></div><div class="card"><div class="label">P/L simulato</div><div class="metric">0,00 €</div></div></div>
+<div class="grid"><div class="card"><div class="label">Capitale iniziale</div><div class="metric" id="mCapital">500 €</div></div><div class="card"><div class="label">Importo per trade</div><div class="metric" id="mAmount">50 €</div></div><div class="card"><div class="label">Posizioni aperte</div><div class="metric" id="mOpen">0</div></div><div class="card"><div class="label">P/L paper</div><div class="metric" id="mPnl">0,00 €</div></div></div>
 <div class="card"><div class="row"><h2>Stato scanner</h2><span class="pill" id="homeStatus">NON COLLEGATO</span></div><div class="muted" id="scanTime">In attesa dei dati pubblici Revolut X.</div><p><button id="refresh">Aggiorna mercato</button> <button class="secondary" data-go="scanner">Apri scanner</button></p></div>
 <div class="card"><h2>Mercato EUR</h2><div id="homeCoins" class="muted">I dati live compariranno dopo il primo aggiornamento.</div></div>
 <div class="note">Feed pubblico Revolut X: prezzi e statistiche di mercato. Nessun accesso al conto e nessun ordine viene inviato. EMA/RSI e segnali non sono ancora calcolati.</div></section>
@@ -41,7 +41,7 @@ nav{position:fixed;bottom:0;left:0;right:0;background:#101925f7;border-top:1px s
 
 <section id="trading" class="page"><h1>Trading</h1><div class="muted">Proposte e posizioni</div>
 <div class="card" style="margin-top:14px"><div class="row"><b>Nessuna posizione aperta</b><span class="pill">Paper mode</span></div><p class="muted">Qui appariranno le proposte con ingresso, quantità, stop loss e take profit quando collegheremo un feed reale.</p><div class="kv"><span>Ingresso</span><b>Con approvazione</b></div><div class="kv"><span>Uscita prevista</span><b>Automatica</b></div><div class="kv"><span>Ordini reali</span><b style="color:var(--amber)">Disabilitati</b></div></div>
-<div class="card"><h2>Protezione</h2><div class="kv"><span>Perdita massima giornaliera</span><b id="vDaily"></b></div><div class="kv"><span>Stop loss</span><b id="vSL"></b></div><div class="kv"><span>Take profit</span><b id="vTP"></b></div><div class="kv"><span>Operazioni contemporanee</span><b id="vOpen"></b></div></div></section>
+<div class="card"><h2>Protezione</h2><div class="kv"><span>Perdita massima giornaliera</span><b id="vDaily"></b></div><div class="kv"><span>Stop loss</span><b id="vSL"></b></div><div class="kv"><span>Take profit</span><b id="vTP"></b></div><div class="kv"><span>Operazioni contemporanee</span><b id="vOpen"></b></div></div><div class="card"><h2>Posizioni paper</h2><div id="positions" class="muted">Nessuna posizione aperta.</div></div><div class="card"><h2>Storico paper</h2><div id="history" class="muted">Ancora nessuna operazione.</div></div></section>
 
 <section id="settings" class="page"><h1>Impostazioni</h1><div class="muted">Parametri modificabili e salvati sul dispositivo</div>
 <div class="card" style="margin-top:14px"><h2>Provider di mercato</h2><div class="field"><label>Exchange collegato</label><select id="provider"><option value="revolut">Revolut X · collegato</option><option value="binance" disabled>Binance · connettore in preparazione</option><option value="kraken" disabled>Kraken · connettore in preparazione</option></select></div><div class="muted" id="providerStatus">Il motore usa un’interfaccia comune: il connettore dell’exchange può essere sostituito senza riscrivere indicatori e impostazioni.</div></div>
@@ -133,4 +133,4 @@ render();refreshAll();
 setInterval(()=>{if(document.visibilityState==='visible')loadMarket()},5000);
 setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastCandleAnalysis>=60000)analyzeCandidates()},60000);
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
-</script></body></html>
+</script><script src="./paper.js"></script></body></html>

@@ -14,6 +14,8 @@
   let prices={},busy=false;
   const mark=s=>prices[s]??null;
   const feeRate=()=>Math.max(0,num(cfg.fee))/100;
+  const dailyNetPnl=()=>state.dailyPnl+state.open.reduce((sum,p)=>sum+tradePnl(p,mark(p.symbol)??p.entry),0);
+  async function currentPrice(symbol){const result=await window.RSProviders.active().getTickers();const rows=Array.isArray(result.data)?result.data:[];const t=rows.find(x=>x.symbol===symbol);const price=t?(num(t.last_price)||num(t.mid)):0;if(!(price>0))throw new Error('Prezzo aggiornato non disponibile per '+symbol);prices[symbol]=price;return price;}
   const tradePnl=(p,exit)=>((exit-p.entry)*p.qty)-((p.amount+p.qty*exit)*feeRate());
   function close(id,price,reason){
     const i=state.open.findIndex(p=>p.id===id);if(i<0||!price)return;
@@ -29,7 +31,7 @@
     const today=new Date().toISOString().slice(0,10);
     if(state.day!==today){state.day=today;state.dailyPnl=0;persist()}
     if(!price||state.open.length>=num(cfg.maxOpen)||state.open.some(p=>p.symbol===symbol))return;
-    if(state.dailyPnl<=-Math.abs(num(cfg.daily))){alert('Limite di perdita giornaliera raggiunto: nuovi ingressi bloccati.');return}
+    if(dailyNetPnl()<=-Math.abs(num(cfg.daily))){alert('Limite di perdita giornaliera raggiunto: nuovi ingressi bloccati.');return}
     const amount=Math.min(num(cfg.amount),num(cfg.capital));
     if(amount<=0)return;
     state.open.push({id:Date.now(),symbol,entry:price,qty:amount/price,amount,
@@ -48,7 +50,7 @@
     const wins=state.history.filter(p=>p.pnl>0),losses=state.history.filter(p=>p.pnl<0),n=state.history.length;
     const winRate=n?wins.length/n*100:0,avgWin=wins.length?wins.reduce((a,p)=>a+p.pnl,0)/wins.length:0,avgLoss=losses.length?losses.reduce((a,p)=>a+p.pnl,0)/losses.length:0;
     const profitFactor=losses.length? wins.reduce((a,p)=>a+p.pnl,0)/Math.abs(losses.reduce((a,p)=>a+p.pnl,0)) : (wins.length?'n.d.':'n.d.');
-    if($('stats'))$('stats').innerHTML=n?'<div class="kv"><span>Operazioni concluse</span><b>'+n+'</b></div><div class="kv"><span>Operazioni vincenti</span><b>'+wins.length+'</b></div><div class="kv"><span>Win rate</span><b>'+winRate.toFixed(1)+'%</b></div><div class="kv"><span>Profitto medio</span><b>'+eur(avgWin)+'</b></div><div class="kv"><span>Perdita media</span><b>'+eur(avgLoss)+'</b></div><div class="kv"><span>Profit factor</span><b>'+profitFactor.toLocaleString('it-IT',{maximumFractionDigits:2})+'</b></div><div class="kv"><span>P/L netto chiuso</span><b>'+eur(closed)+'</b></div><div class="kv"><span>P/L giornaliero realizzato</span><b>'+eur(state.dailyPnl)+'</b></div>':'<div class="muted">Le statistiche appariranno dopo le prime chiusure.</div>';
+    if($('stats'))$('stats').innerHTML=n?'<div class="kv"><span>Operazioni concluse</span><b>'+n+'</b></div><div class="kv"><span>Operazioni vincenti</span><b>'+wins.length+'</b></div><div class="kv"><span>Win rate</span><b>'+winRate.toFixed(1)+'%</b></div><div class="kv"><span>Profitto medio</span><b>'+eur(avgWin)+'</b></div><div class="kv"><span>Perdita media</span><b>'+eur(avgLoss)+'</b></div><div class="kv"><span>Profit factor</span><b>'+profitFactor.toLocaleString('it-IT',{maximumFractionDigits:2})+'</b></div><div class="kv"><span>P/L netto chiuso</span><b>'+eur(closed)+'</b></div><div class="kv"><span>P/L giornaliero realizzato</span><b>'+eur(state.dailyPnl)+'</b></div><div class="kv"><span>P/L giornaliero incl. posizioni aperte</span><b>'+eur(dailyNetPnl())+'</b></div>':'<div class="muted">Le statistiche appariranno dopo le prime chiusure.</div>';
     if($('history'))$('history').innerHTML=n?state.history.slice(0,12).map(p=>'<div class="kv"><span>'+safe(p.symbol)+' · '+safe(p.reason)+'<br><small>'+new Date(p.closedAt).toLocaleString('it-IT')+' · costi '+eur(p.fees)+'</small></span><b>'+eur(p.pnl)+'</b></div>').join(''):'<div class="muted">Ancora nessuna operazione.</div>';
     document.querySelectorAll('[data-paper-close]').forEach(b=>b.onclick=()=>{const p=state.open.find(x=>x.id===Number(b.dataset.paperClose));if(p)close(p.id,mark(p.symbol)??p.entry,'Chiusura manuale')});
   }
@@ -67,8 +69,8 @@
     const b=e.target.closest('[data-entry]');if(!b)return;
     cfg=readCfg();const symbol=b.dataset.entry,price=num(b.dataset.price);
     if(state.open.length>=num(cfg.maxOpen)){alert('Limite posizioni contemporanee raggiunto.');return}
-    if(state.dailyPnl<=-Math.abs(num(cfg.daily))){alert('Limite di perdita giornaliera raggiunto.');return}
-    if(confirm('Aprire una posizione SIMULATA su '+symbol+' per '+eur(cfg.amount)+'?'))open(symbol,price);
+    if(dailyNetPnl()<=-Math.abs(num(cfg.daily))){alert('Limite di perdita giornaliera raggiunto.');return}
+    try{const livePrice=await currentPrice(symbol);if(confirm('Aprire una posizione SIMULATA su '+symbol+' al prezzo aggiornato di '+eur(livePrice)+' per '+eur(cfg.amount)+'?'))open(symbol,livePrice)}catch(err){alert('Ingresso annullato: '+err.message)}
   });
   const saveButton=$('save');
   if(saveButton)saveButton.addEventListener('click',()=>setTimeout(()=>{cfg=readCfg();render()},0));

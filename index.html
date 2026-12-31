@@ -189,7 +189,7 @@ function candleSignal(symbol, candles, intervalMinutes=timeframeMinutes){
   const score=dataQuality==='COERENTE'?rawScore:0;
   const signal=score===100?'SETUP DA VALUTARE':score>=65?'IN OSSERVAZIONE':'NESSUN SETUP';
   return {symbol,price:closes.at(-1),fast,slow,rsi:rv,rel,latestVol:recentVol,avgVol,candleTime:latest.start,
-    momentumPct,trend,slope,momentum,rsiOk,volumeOk,score,signal,candles:rows.length,duplicateCount,gapCount,missingIntervals,maxGapMs,ageMinutes,ageMs,dataQuality,qualityIssues,emaDiff,rsiDiff,mathCheck,historyStart:rows[0].start,latestClose,computedAt:now};
+    momentumPct,trend,slope,momentum,rsiOk,volumeOk,score,signal,candles:rows.length,duplicateCount,gapCount,missingIntervals,maxGapMs,ageMinutes,ageMs,dataQuality,qualityIssues,emaDiff,rsiDiff,mathCheck,historyStart:rows[0].start,latestClose,intervalMs,computedAt:now};
 }
 function operationalState(x){if(x.dataQuality!=='COERENTE')return {label:'NON VALUTABILE · QUALITÀ DATI',tone:'warn'};if(!x.volumeOk)return {label:'ATTESA · VOLUME INSUFFICIENTE',tone:'warn'};if(!x.multi||!x.multi.alignment)return {label:'DATI MULTI-TF INSUFFICIENTI',tone:'warn'};if(!x.multi.aligned)return {label:'ATTESA · TIMEFRAME NON CONCORDI',tone:'bad'};if(x.score===100)return {label:'SETUP CONCORDANTE · DA VALUTARE',tone:'good'};return {label:'CONCORDANZA · SETUP PARZIALE',tone:'warn'};}
 function renderRankings(){

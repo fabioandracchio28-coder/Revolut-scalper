@@ -15,11 +15,11 @@
   const mark=s=>prices[s]??null;
   const feeRate=()=>Math.max(0,num(cfg.fee))/100;
   const dailyNetPnl=()=>state.dailyPnl+state.open.reduce((sum,p)=>sum+tradePnl(p,mark(p.symbol)??p.entry),0);
-  async function currentPrice(symbol){const result=await window.RSProviders.active().getTickers();const rows=Array.isArray(result.data)?result.data:[];const t=rows.find(x=>x.symbol===symbol);const price=t?(num(t.last_price)||num(t.mid)):0;if(!(price>0))throw new Error('Prezzo aggiornato non disponibile per '+symbol);const bid=num(t.bid),ask=num(t.ask),mid=num(t.mid)||(bid+ask)/2,spread=bid>0&&ask>0&&mid>0?(ask-bid)/mid*100:null;prices[symbol]=price;return {price,spread};}
-  const tradePnl=(p,exit)=>((exit-p.entry)*p.qty)-((p.amount+p.qty*exit)*feeRate());
+  async function currentPrice(symbol){const result=await window.RSProviders.active().getTickers();const rows=Array.isArray(result.data)?result.data:[];const t=rows.find(x=>x.symbol===symbol);const bid=num(t?.bid),ask=num(t?.ask),mid=num(t?.mid)||(bid+ask)/2,price=ask>0?ask:(num(t?.last_price)||mid);if(!(price>0))throw new Error('Prezzo ask/ultimo aggiornato non disponibile per '+symbol);const spread=bid>0&&ask>0&&mid>0?(ask-bid)/mid*100:null;prices[symbol]=bid>0?bid:(num(t?.last_price)||mid);return {price,exitPrice:prices[symbol],spread};}
+  const tradePnl=(p,exit)=>{const rate=Number.isFinite(Number(p.feeRate))?Math.max(0,Number(p.feeRate))/100:feeRate();return ((exit-p.entry)*p.qty)-((p.amount+p.qty*exit)*rate)};
   function close(id,price,reason){
     const i=state.open.findIndex(p=>p.id===id);if(i<0||!price)return;
-    const p=state.open.splice(i,1)[0],gross=(price-p.entry)*p.qty,fees=(p.amount+p.qty*price)*feeRate(),pnl=gross-fees;
+    const p=state.open.splice(i,1)[0],gross=(price-p.entry)*p.qty,rate=Number.isFinite(Number(p.feeRate))?Math.max(0,Number(p.feeRate))/100:feeRate(),fees=(p.amount+p.qty*price)*rate,pnl=gross-fees;
     state.history.unshift({...p,exit:price,gross,fees,pnl,reason,closedAt:new Date().toISOString()});
     state.history=state.history.slice(0,100);
     const today=new Date().toISOString().slice(0,10);
@@ -59,7 +59,7 @@
     try{
       cfg=readCfg();
       const result=await window.RSProviders.active().getTickers(),rows=Array.isArray(result.data)?result.data:[];
-      prices={};for(const t of rows)if(t.symbol)prices[t.symbol]=num(t.last_price)||num(t.mid);
+      prices={};for(const t of rows)if(t.symbol)prices[t.symbol]=num(t.bid)||(num(t.last_price)||num(t.mid));
       for(const p of [...state.open]){const price=mark(p.symbol);if(price===null)continue;if(price<=p.sl)close(p.id,price,'Stop loss');else if(price>=p.tp)close(p.id,price,'Take profit')}
       render();
     }catch(e){/* scanner mostra già lo stato del feed; il paper resta conservato */}
@@ -70,7 +70,7 @@
     cfg=readCfg();const symbol=b.dataset.entry,price=num(b.dataset.price);
     if(state.open.length>=num(cfg.maxOpen)){alert('Limite posizioni contemporanee raggiunto.');return}
     if(dailyNetPnl()<=-Math.abs(num(cfg.daily))){alert('Limite di perdita giornaliera raggiunto.');return}
-    try{const quote=await currentPrice(symbol);if(quote.spread===null)throw new Error('Spread non disponibile: ingresso bloccato per prudenza.');if(quote.spread>num(cfg.spread))throw new Error('Spread attuale '+quote.spread.toFixed(3)+'% superiore al limite '+num(cfg.spread).toFixed(3)+'%.');const estimatedRisk=num(cfg.amount)*(num(cfg.sl)/100+2*feeRate()+quote.spread/100);const summary='Aprire una posizione SIMULATA su '+symbol+'?\\nPrezzo aggiornato: '+eur(quote.price)+'\\nImporto: '+eur(cfg.amount)+'\\nSpread attuale: '+quote.spread.toFixed(3)+'%\\nPerdita teorica allo stop, incluse commissioni e spread stimato: circa '+eur(estimatedRisk)+'.\\n\\nConfermi?';if(confirm(summary))open(symbol,quote.price)}catch(err){alert('Ingresso annullato: '+err.message)}
+    try{const quote=await currentPrice(symbol);if(quote.spread===null)throw new Error('Spread non disponibile: ingresso bloccato per prudenza.');if(quote.spread>num(cfg.spread))throw new Error('Spread attuale '+quote.spread.toFixed(3)+'% superiore al limite '+num(cfg.spread).toFixed(3)+'%.');const estimatedRisk=num(cfg.amount)*(num(cfg.sl)/100+2*feeRate()+quote.spread/100);const summary='Aprire una posizione SIMULATA su '+symbol+'?\nPrezzo ask stimato: '+eur(quote.price)+'\nImporto: '+eur(cfg.amount)+'\nSpread attuale: '+quote.spread.toFixed(3)+'%\nPerdita teorica allo stop, incluse commissioni e spread stimato: circa '+eur(estimatedRisk)+'.\n\nConfermi?';if(confirm(summary))open(symbol,quote.price)}catch(err){alert('Ingresso annullato: '+err.message)}
   });
   const saveButton=$('save');
   if(saveButton)saveButton.addEventListener('click',()=>setTimeout(()=>{cfg=readCfg();render()},0));

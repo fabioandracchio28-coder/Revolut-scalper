@@ -25,7 +25,7 @@ label{display:block;color:var(--muted);font-size:12px;margin:0 0 5px}input,selec
 @media(min-width:650px){.grid{grid-template-columns:repeat(4,1fr)}.fields{grid-template-columns:repeat(3,1fr)}}
 .status-live{color:var(--green)}.status-error{color:var(--amber)}.signal{padding:12px 0;border-bottom:1px solid var(--line)}.signal:last-child{border:0}.signal-title{display:flex;justify-content:space-between;gap:8px;align-items:center}.signal-meta{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.55}.tag{font-size:11px;border-radius:20px;padding:4px 8px;background:#1b2b3a;color:var(--muted)}.tag.good{color:var(--green);background:#123126}.tag.warn{color:var(--amber);background:#352a17}.tag.bad{color:#ff8585;background:#3a2027}.legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px}.legend-item{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}.dot{width:9px;height:9px;border-radius:50%;display:inline-block}.dot.green{background:#43d6a0}.dot.orange{background:#f5b84b}.dot.red{background:#ff6868}
 </style></head><body>
-<header><div class="wrap row"><div><div class="brand">◈ REVOLUT <span>SCALPER</span></div><div class="sub">Assistente scalping · EUR / USD · v2.35</div></div><span class="pill">SIMULAZIONE</span></div></header>
+<header><div class="wrap row"><div><div class="brand">◈ REVOLUT <span>SCALPER</span></div><div class="sub">Assistente scalping · EUR / USD · v2.36</div></div><span class="pill">SIMULAZIONE</span></div></header>
 <main>
 <section id="home" class="page active"><h1>Dashboard</h1><div class="muted">Panoramica del tuo assistente</div>
 <div class="grid"><div class="card"><div class="label">Capitale iniziale</div><div class="metric" id="mCapital">500 €</div></div><div class="card"><div class="label">Importo per trade</div><div class="metric" id="mAmount">50 €</div></div><div class="card"><div class="label">Posizioni aperte</div><div class="metric" id="mOpen">0</div></div><div class="card"><div class="label">P/L paper</div><div class="metric" id="mPnl">0,00 €</div></div></div>
@@ -37,6 +37,7 @@ label{display:block;color:var(--muted);font-size:12px;margin:0 0 5px}input,selec
 <div class="card" style="margin-top:14px"><div class="row"><b id="marketStatus">Connessione in attesa</b><button id="refreshMarket" class="secondary">Aggiorna ora</button></div><div class="field" style="margin-top:12px"><label for="quoteCurrency">Valuta di quotazione</label><select id="quoteCurrency"><option value="EUR">Coppie in EUR</option><option value="USD">Coppie in USD</option></select></div><div class="field"><label for="timeframe">Intervallo indicatori</label><select id="timeframe"><option value="1">1 minuto</option><option value="5">5 minuti</option><option value="15">15 minuti</option><option value="30">30 minuti</option><option value="60">1 ora</option><option value="240">4 ore</option><option value="1440">1 giorno</option></select></div><div class="muted" id="marketUpdated" style="margin-top:6px">Nessun dato ancora ricevuto.</div><div class="kv"><span>Volume minimo 24h</span><b id="vVol"></b></div><div class="kv"><span>Spread massimo</span><b id="vSpread"></b></div><div class="kv"><span id="pairCountLabel">Coppie EUR ricevute</span><b id="vCount"></b></div><div class="kv"><span>Analisi tecnica</span><b id="analysisCount">In attesa</b></div></div>
 <div class="card"><div class="row"><h2>Classifica opportunità</h2><span class="pill">Top 3 · punteggio tecnico</span></div><div class="muted" style="margin-bottom:10px">Le coppie sono ordinate in base a trend, pendenza EMA, momentum, RSI e volume. La classifica non è una previsione di rendimento.</div><div id="ranking"><div class="muted">In attesa delle prime analisi.</div></div></div>
 <div class="card"><div class="row"><h2>Opportunità analizzate</h2><span class="pill">EMA / RSI / volume</span></div><div id="signals"><div class="muted">In attesa delle prime candele.</div></div></div>
+<div class="card"><div class="row"><h2>Storico opportunità</h2><span class="pill">Osservazione · 5 / 15 / 30 min</span></div><div class="muted" style="margin-bottom:10px">Registra solo setup tecnici completi, con dati coerenti, volume sufficiente e concordanza 1m/5m/15m. Misura il movimento del prezzo: non equivale a profitto netto né include esecuzione, spread o commissioni.</div><div id="opportunityStats" class="kv"><span>Osservazioni registrate</span><b>0</b></div><div id="opportunityHistory"><div class="muted">In attesa di un setup pienamente confermato.</div></div><button class="secondary" id="clearOpportunityHistory" style="margin-top:10px">Azzera storico osservazioni</button></div>
 <div class="card"><h2>Mercato filtrato</h2><div id="coinList"><div class="muted">Premi Aggiorna per leggere il mercato.</div></div></div>
 <div class="note">I ticker si aggiornano ogni 20 secondi quando la pagina è aperta. L'analisi delle candele viene eseguita in sequenza, rispettando almeno 1 secondo tra le richieste. EMA/RSI e volume sono indicatori tecnici, non garanzie di risultato. Nessun ordine viene inviato.</div></section>
 
@@ -66,6 +67,43 @@ label{display:block;color:var(--muted);font-size:12px;margin:0 0 5px}input,selec
 <nav><div class="nav"><button class="active" data-page="home">⌂<br>Home</button><button data-page="scanner">⌕<br>Scanner</button><button data-page="trading">⇄<br>Trading</button><button data-page="settings">⚙<br>Impostazioni</button><details class="indicator-help"><summary>ⓘ<br>Indicatori</summary><div class="indicator-help-grid"><div class="indicator-help-item"><b>EMA = media mobile esponenziale</b>Segue il prezzo dando più peso alle candele recenti. EMA 9 usa le ultime 9 candele: è più rapida. EMA 20 usa 20 candele: è più lenta e stabile.</div><div class="indicator-help-item"><b>EMA 9 sopra EMA 20</b>Segnale di tendenza rialzista; se è sotto, tendenza ribassista. Prezzo sopra entrambe rafforza il quadro positivo; sotto entrambe indica debolezza.</div><div class="indicator-help-item"><b>Pendenza EMA</b>Se sale, il trend può rafforzarsi; se scende, può indebolirsi. Da sola non basta per entrare.</div><div class="indicator-help-item"><b>RSI = indice di forza relativa</b>Misura la spinta dei prezzi da 0 a 100. Sotto 30: possibile ipervenduto; sopra 70: possibile ipercomprato. Il range configurato cerca una zona più equilibrata.</div><div class="indicator-help-item"><b>Momentum 3 candele</b>Variazione del prezzo nelle ultime 3 candele chiuse: positivo = salita, negativo = discesa.</div><div class="indicator-help-item"><b>Volume relativo</b>Volume dell'ultima candela rispetto alla media delle 20 precedenti. Sopra 1x è maggiore della media; sotto 1x è più debole.</div><div class="indicator-help-item"><b>Spread</b>È la distanza tra il prezzo a cui puoi comprare (più alto) e quello a cui puoi vendere (più basso). Esempio: acquisto 100,00 € e vendita 99,80 € = spread 0,20%. Parti già con questo svantaggio: il prezzo deve salire per recuperarlo. Più lo spread è alto, più è difficile ottenere un profitto; per lo scalping cerca spread bassi.</div><div class="indicator-help-item"><b>Stop loss / Take profit</b>Livelli simulati: il primo limita la perdita, il secondo mira a fissare il guadagno. Non garantiscono il prezzo di esecuzione.</div></div></details></div></nav>
 <script src="./providers.js"></script>
 <script>
+const JOURNAL_KEY='rs-opportunity-journal-v1';
+let opportunityJournal=[];try{opportunityJournal=JSON.parse(localStorage.getItem(JOURNAL_KEY)||'[]');if(!Array.isArray(opportunityJournal))opportunityJournal=[];}catch(e){opportunityJournal=[];}
+function saveOpportunityJournal(){localStorage.setItem(JOURNAL_KEY,JSON.stringify(opportunityJournal.slice(0,100)));}
+function renderOpportunityJournal(){
+ const el=$('opportunityHistory'),stats=$('opportunityStats');if(!el||!stats)return;
+ const completed=opportunityJournal.filter(o=>o.checks&&o.checks['30']);
+ const total=opportunityJournal.length;
+ const wins=completed.filter(o=>o.checks['30'].changePct>0).length;
+ stats.innerHTML='<span>Osservazioni registrate</span><b>'+total+'</b><span>Verificate a 30 minuti</span><b>'+completed.length+'</b><span>Movimenti positivi a 30 minuti</span><b>'+(completed.length?(wins/completed.length*100).toFixed(1)+'%':'—')+'</b>';
+ el.innerHTML=total?opportunityJournal.slice(0,12).map(o=>'<div class="signal"><div class="signal-title"><b>'+safe(o.symbol)+'</b><span class="tag '+(o.checks['30']?(o.checks['30'].changePct>=0?'good':'bad'):'warn')+'">'+(o.checks['30']?'30m verificato':'Osservazione in corso')+'</span></div><div class="signal-meta">Ingresso osservato: '+priceFmt(o.entryPrice)+' · '+new Date(o.createdAt).toLocaleString('it-IT')+' · Tecnico '+o.score+'/100<br>'+[5,15,30].map(m=>{const c=o.checks[String(m)];return m+'m: '+(c?priceFmt(c.price)+' · '+(c.changePct>=0?'+':'')+c.changePct.toFixed(3)+'%':'in attesa')}).join(' · ')+'<br>Massimo/minimo osservati: '+(o.highPct>=0?'+':'')+o.highPct.toFixed(3)+'% / '+o.lowPct.toFixed(3)+'%</div></div>').join(''):'<div class="muted">In attesa di un setup pienamente confermato. Nessun dato storico viene inventato.</div>';
+}
+function registerQualifiedOpportunities(rows){
+ const now=Date.now();
+ for(const x of rows){
+  if(x.error||x.score!==100||x.dataQuality!=='COERENTE'||!x.volumeOk||!x.multi?.alignment||!x.multi?.aligned)continue;
+  const last=opportunityJournal.find(o=>o.symbol===x.symbol);
+  if(last&&now-last.createdAt<30*60000)continue;
+  const ticker=marketRows.find(t=>t.symbol===x.symbol),price=num(ticker?.last_price||ticker?.mid||x.price);
+  if(!(price>0))continue;
+  opportunityJournal.unshift({id:x.symbol+'-'+now,symbol:x.symbol,createdAt:now,entryPrice:price,score:x.score,checks:{},highPct:0,lowPct:0});
+ }
+ opportunityJournal=opportunityJournal.slice(0,100);saveOpportunityJournal();renderOpportunityJournal();
+}
+function updateOpportunityJournal(tickers){
+ const now=Date.now();let changed=false;
+ for(const o of opportunityJournal){
+  const t=tickers.find(x=>x.symbol===o.symbol),price=num(t?.last_price||t?.mid);
+  if(!(price>0))continue;
+  const pct=(price/o.entryPrice-1)*100;
+  if(pct>o.highPct){o.highPct=pct;changed=true;}if(pct<o.lowPct){o.lowPct=pct;changed=true;}
+  for(const m of [5,15,30]){
+   const key=String(m);
+   if(!o.checks[key]&&now-o.createdAt>=m*60000){o.checks[key]={price,changePct:pct,elapsedMinutes:(now-o.createdAt)/60000};changed=true;}
+  }
+ }
+ if(changed){saveOpportunityJournal();renderOpportunityJournal();}
+}
 const defaults={capital:500,amount:50,daily:10,maxOpen:1,volume:100000,spread:.15,coinCount:10,emaFast:9,emaSlow:20,rsiPeriod:14,rsiMin:50,rsiMax:68,volumeFactor:1.2,sl:.5,tp:.8,fee:.09};
 let saved={};try{saved=JSON.parse(localStorage.getItem('rs-config')||'{}')||{}}catch(e){}
 let cfg={...defaults,...saved}, quoteCurrency=localStorage.getItem('rs-quote-currency')||'EUR', timeframeMinutes=Number(localStorage.getItem('rs-timeframe')||5), marketRows=[], marketUpdatedAt=null, marketBusy=false, analysisBusy=false, analysisRows=[], lastCandleAnalysis=0;
@@ -186,13 +224,14 @@ function renderMarket(){
   if(marketUpdatedAt){const stamp=marketUpdatedAt.toLocaleTimeString('it-IT');$('marketUpdated').textContent='Ultimo ticker: '+stamp+' · '+marketRows.length+' coppie '+quoteCurrency+' ricevute';$('scanTime').textContent='Ticker Revolut X aggiornati alle '+stamp;}
 }
 function renderExposure(){const pct=cfg.capital>0?cfg.amount/cfg.capital*100:0;const risk=cfg.amount*(Number(cfg.sl)/100+2*Number(cfg.fee)/100);$('exposurePct').textContent=pct.toFixed(1)+'%';$('stopRisk').textContent=eur(risk);}
-function render(){ $('quoteCurrency').value=quoteCurrency;$('timeframe').value=String(timeframeMinutes);$('homeMarketTitle').textContent='Mercato '+quoteCurrency;$('pairCountLabel').textContent='Coppie '+quoteCurrency+' ricevute';$('provider').value=window.RSProviders.activeId(); $('mCapital').textContent=eur(cfg.capital);$('mAmount').textContent=eur(cfg.amount);renderExposure();$('vVol').textContent=priceFmt(cfg.volume);$('vSpread').textContent=cfg.spread+'%';$('vDaily').textContent=eur(cfg.daily);$('vSL').textContent=cfg.sl+'%';$('vTP').textContent=cfg.tp+'%';$('vOpen').textContent=cfg.maxOpen;Object.keys(defaults).forEach(k=>$(k).value=cfg[k]);renderMarket();renderSignals() }
+function render(){ renderOpportunityJournal();$('quoteCurrency').value=quoteCurrency;$('timeframe').value=String(timeframeMinutes);$('homeMarketTitle').textContent='Mercato '+quoteCurrency;$('pairCountLabel').textContent='Coppie '+quoteCurrency+' ricevute';$('provider').value=window.RSProviders.activeId(); $('mCapital').textContent=eur(cfg.capital);$('mAmount').textContent=eur(cfg.amount);renderExposure();$('vVol').textContent=priceFmt(cfg.volume);$('vSpread').textContent=cfg.spread+'%';$('vDaily').textContent=eur(cfg.daily);$('vSL').textContent=cfg.sl+'%';$('vTP').textContent=cfg.tp+'%';$('vOpen').textContent=cfg.maxOpen;Object.keys(defaults).forEach(k=>$(k).value=cfg[k]);renderMarket();renderSignals() }
 function go(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===p));document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));scrollTo(0,0)}
+$('clearOpportunityHistory').onclick=()=>{if(confirm('Azzerare tutte le osservazioni salvate su questo dispositivo?')){opportunityJournal=[];saveOpportunityJournal();renderOpportunityJournal();}};
 $('quoteCurrency').onchange=()=>{quoteCurrency=$('quoteCurrency').value;localStorage.setItem('rs-quote-currency',quoteCurrency);analysisRows=[];renderMarket();$('analysisCount').textContent='In attesa';$('signals').innerHTML='<div class="muted">Aggiornamento delle coppie '+quoteCurrency+'…</div>';refreshAll()};
 $('timeframe').onchange=()=>{timeframeMinutes=Number($('timeframe').value);localStorage.setItem('rs-timeframe',String(timeframeMinutes));analysisRows=[];lastCandleAnalysis=0;$('analysisCount').textContent='In attesa';$('signals').innerHTML='<div class="muted">Aggiornamento candele '+$('timeframe').selectedOptions[0].text+'…</div>';refreshAll()};
 async function loadMarket(){
   if(marketBusy)return;marketBusy=true;
-  try{const json=await provider().getTickers();if(!Array.isArray(json.data))throw new Error('Formato risposta API non riconosciuto.');marketRows=json.data.filter(t=>String(t.symbol||'').endsWith('/'+quoteCurrency)&&num(t.last_price||t.mid)>0).sort((a,b)=>num(b.quote_volume_24h)-num(a.quote_volume_24h));marketUpdatedAt=new Date();renderMarket();
+  try{const json=await provider().getTickers();if(!Array.isArray(json.data))throw new Error('Formato risposta API non riconosciuto.');marketRows=json.data.filter(t=>String(t.symbol||'').endsWith('/'+quoteCurrency)&&num(t.last_price||t.mid)>0).sort((a,b)=>num(b.quote_volume_24h)-num(a.quote_volume_24h));marketUpdatedAt=new Date();updateOpportunityJournal(marketRows);renderMarket();
   }catch(e){$('marketStatus').textContent='Feed non disponibile: '+(e.message||'errore');$('marketStatus').className='status-error';$('marketUpdated').textContent='Riprova tra qualche secondo.';$('scanTime').textContent='Feed non disponibile: '+(e.message||'errore');}
   finally{marketBusy=false}
 }
@@ -226,7 +265,7 @@ async function analyzeCandidates(){
     }catch(e){results.push({symbol:name,error:'Analisi multi-timeframe non riuscita ('+e.message+')'});}
     if(i<candidates.length-1)await wait(1100);
   }
-  analysisRows=results;lastCandleAnalysis=Date.now();renderSignals();analysisBusy=false;
+  analysisRows=results;registerQualifiedOpportunities(results);lastCandleAnalysis=Date.now();renderSignals();analysisBusy=false;
 }
 async function refreshAll(){await loadMarket();if(marketRows.length)await analyzeCandidates()}
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page));document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));

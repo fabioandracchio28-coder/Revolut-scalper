@@ -6,10 +6,11 @@
   const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const readCfg=()=>{let x={capital:500,amount:50,daily:10,maxOpen:1,sl:.5,tp:.8,fee:.09};try{x={...x,...JSON.parse(localStorage.getItem('rs-config')||'{}')}}catch{}return x};
   let cfg=readCfg();
-  let state={open:[],history:[],day:new Date().toISOString().slice(0,10),dailyPnl:0};
+  let state={open:[],history:[],day:localDay(),dailyPnl:0};
   try{state={...state,...JSON.parse(localStorage.getItem('rs-paper')||'{}')}}catch{}
   if(!Array.isArray(state.open))state.open=[];
   if(!Array.isArray(state.history))state.history=[];
+  const localDay=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
   const persist=()=>localStorage.setItem('rs-paper',JSON.stringify(state));
   let prices={},busy=false;
   const mark=s=>prices[s]??null;
@@ -22,13 +23,13 @@
     const p=state.open.splice(i,1)[0],gross=(price-p.entry)*p.qty,rate=Number.isFinite(Number(p.feeRate))?Math.max(0,Number(p.feeRate))/100:feeRate(),fees=(p.amount+p.qty*price)*rate,pnl=gross-fees;
     state.history.unshift({...p,exit:price,gross,fees,pnl,reason,closedAt:new Date().toISOString()});
     state.history=state.history.slice(0,100);
-    const today=new Date().toISOString().slice(0,10);
+    const today=localDay();
     if(state.day!==today){state.day=today;state.dailyPnl=0}
     state.dailyPnl+=pnl;persist();render();
   }
   function open(symbol,price){
     cfg=readCfg();
-    const today=new Date().toISOString().slice(0,10);
+    const today=localDay();
     if(state.day!==today){state.day=today;state.dailyPnl=0;persist()}
     if(!price||state.open.length>=num(cfg.maxOpen)||state.open.some(p=>p.symbol===symbol))return;
     if(dailyNetPnl()<=-Math.abs(num(cfg.daily))){alert('Limite di perdita giornaliera raggiunto: nuovi ingressi bloccati.');return}
@@ -61,6 +62,7 @@
       const result=await window.RSProviders.active().getTickers(),rows=Array.isArray(result.data)?result.data:[];
       prices={};for(const t of rows)if(t.symbol)prices[t.symbol]=num(t.bid)||(num(t.last_price)||num(t.mid));
       for(const p of [...state.open]){const price=mark(p.symbol);if(price===null)continue;if(price<=p.sl)close(p.id,price,'Stop loss');else if(price>=p.tp)close(p.id,price,'Take profit')}
+      if(state.open.length&&dailyNetPnl()<=-Math.abs(num(cfg.daily))){for(const p of [...state.open]){const price=mark(p.symbol);if(price!==null)close(p.id,price,'Limite perdita giornaliera')}}
       render();
     }catch(e){/* scanner mostra già lo stato del feed; il paper resta conservato */}
     finally{busy=false}

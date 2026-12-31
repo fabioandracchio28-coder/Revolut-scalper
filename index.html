@@ -208,7 +208,8 @@ async function analyzeCandidates(){
         frames[tf]=candleSignal(name,json.data,tf);
         if(tf!==1)await wait(1100);
       }
-      const primary=frames[timeframeMinutes]||frames[5];
+      if(!frames[timeframeMinutes]){const selected=await provider().getCandles(symbol,timeframeMinutes);frames[timeframeMinutes]=candleSignal(name,selected.data,timeframeMinutes);}
+      const primary=frames[timeframeMinutes];
       if(!primary.error){
         const slow=frames[15],setup=frames[5],timing=frames[1];
         const valid=x=>x&&!x.error&&x.dataQuality==='COERENTE';

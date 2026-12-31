@@ -9,7 +9,7 @@
     if (old?.pending) return old.pending;
     if (old?.value && now-old.time < ttlMs) return old.value;
     if (now < blockedUntil) {
-      if (old?.value) return old.value; // stale-but-known data is safer than another API request
+      // Do not silently serve stale market data while rate-limited.
       const seconds = Math.ceil((blockedUntil-now)/1000);
       throw new Error("Pausa anti-rate-limit: nuovo tentativo tra "+seconds+" s.");
     }
@@ -43,7 +43,7 @@
       getTickers:() => {
         return getJson(base+"/tickers",30000);
       },
-      getCandles:(symbol,interval=5) => getJson(base+"/candles/"+encodeURIComponent(symbol)+"?interval="+encodeURIComponent(interval),120000)
+      getCandles:(symbol,interval=5) => { const tf=Number(interval)||5; const ttl=tf<=1?15000:tf<=5?30000:tf<=15?60000:90000; return getJson(base+"/candles/"+encodeURIComponent(symbol)+"?interval="+encodeURIComponent(interval),ttl); }
     },
     binance:{id:"binance",label:"Binance",ready:false,reason:"Connettore non ancora implementato."},
     kraken:{id:"kraken",label:"Kraken",ready:false,reason:"Connettore non ancora implementato."}

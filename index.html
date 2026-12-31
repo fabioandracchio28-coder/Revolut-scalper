@@ -25,7 +25,7 @@ label{display:block;color:var(--muted);font-size:12px;margin:0 0 5px}input,selec
 @media(min-width:650px){.grid{grid-template-columns:repeat(4,1fr)}.fields{grid-template-columns:repeat(3,1fr)}}
 .status-live{color:var(--green)}.status-error{color:var(--amber)}.signal{padding:12px 0;border-bottom:1px solid var(--line)}.signal:last-child{border:0}.signal-title{display:flex;justify-content:space-between;gap:8px;align-items:center}.signal-meta{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.55}.tag{font-size:11px;border-radius:20px;padding:4px 8px;background:#1b2b3a;color:var(--muted)}.tag.good{color:var(--green);background:#123126}.tag.warn{color:var(--amber);background:#352a17}.tag.bad{color:#ff8585;background:#3a2027}.legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px}.legend-item{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}.dot{width:9px;height:9px;border-radius:50%;display:inline-block}.dot.green{background:#43d6a0}.dot.orange{background:#f5b84b}.dot.red{background:#ff6868}
 </style></head><body>
-<header><div class="wrap row"><div><div class="brand">◈ REVOLUT <span>SCALPER</span></div><div class="sub">Assistente scalping · EUR / USD · v2.27</div></div><span class="pill">SIMULAZIONE</span></div></header>
+<header><div class="wrap row"><div><div class="brand">◈ REVOLUT <span>SCALPER</span></div><div class="sub">Assistente scalping · EUR / USD · v2.28</div></div><span class="pill">SIMULAZIONE</span></div></header>
 <main>
 <section id="home" class="page active"><h1>Dashboard</h1><div class="muted">Panoramica del tuo assistente</div>
 <div class="grid"><div class="card"><div class="label">Capitale iniziale</div><div class="metric" id="mCapital">500 €</div></div><div class="card"><div class="label">Importo per trade</div><div class="metric" id="mAmount">50 €</div></div><div class="card"><div class="label">Posizioni aperte</div><div class="metric" id="mOpen">0</div></div><div class="card"><div class="label">P/L paper</div><div class="metric" id="mPnl">0,00 €</div></div></div>
@@ -81,6 +81,28 @@ function qualifies(t){return num(t.quote_volume_24h)>=num(cfg.volume)&&spreadOf(
 function coin(t){const sp=spreadOf(t),ok=qualifies(t),price=num(t.last_price)||num(t.mid);return `<div class="coin"><div style="min-width:0"><b>${safe(t.symbol)}</b><div class="coin-meta">Prezzo ${priceFmt(price)} · Spread ${sp===null?'n/d':sp.toLocaleString('it-IT',{maximumFractionDigits:3})+'%'}<br>Volume 24h ${priceFmt(t.quote_volume_24h)} · 24h ${pct(changePct(t))}</div></div><div style="text-align:right;white-space:nowrap"><b class="${ok?'score':''}">${ok?'FILTRATA':'ESCLUSA'}</b><div class="coin-meta">${pct(changePct(t))}</div></div></div>`}
 function ema(values,period){if(values.length<period)return null;const k=2/(period+1);let value=values.slice(0,period).reduce((a,b)=>a+b,0)/period;for(let i=period;i<values.length;i++)value=values[i]*k+value*(1-k);return value}
 function rsi(values,period){if(values.length<=period)return null;let gain=0,loss=0;for(let i=1;i<=period;i++){const d=values[i]-values[i-1];if(d>0)gain+=d;else loss-=d}let avgG=gain/period,avgL=loss/period;for(let i=period+1;i<values.length;i++){const d=values[i]-values[i-1];avgG=(avgG*(period-1)+Math.max(d,0))/period;avgL=(avgL*(period-1)+Math.max(-d,0))/period}if(avgL===0)return 100;return 100-(100/(1+avgG/avgL))}
+// Independent cross-check implementations used only to validate indicator arithmetic.
+function emaCheck(values,period){
+  if(values.length<period)return null;
+  const seed=values.slice(0,period).reduce((a,b)=>a+b,0)/period;
+  const k=2/(period+1);
+  let weighted=seed;
+  for(let i=period;i<values.length;i++)weighted=seed*Math.pow(1-k,i-period+1)+values.slice(period,i+1).reduce((sum,v,j)=>sum+v*k*Math.pow(1-k,i-(period+j)),0);
+  return weighted;
+}
+function rsiCheck(values,period){
+  if(values.length<=period)return null;
+  const changes=values.slice(1).map((v,i)=>v-values[i]);
+  let up=changes.slice(0,period).reduce((a,d)=>a+Math.max(d,0),0)/period;
+  let down=changes.slice(0,period).reduce((a,d)=>a+Math.max(-d,0),0)/period;
+  for(let i=period;i<changes.length;i++){
+    up+=(Math.max(changes[i],0)-up)/period;
+    down+=(Math.max(-changes[i],0)-down)/period;
+  }
+  if(down===0)return up===0?50:100;
+  if(up===0)return 0;
+  return 100-100/(1+up/down);
+}
 function candleSignal(symbol, candles){
   const intervalMs=timeframeMinutes*60*1000, now=Date.now();
   const raw=(Array.isArray(candles)?candles:[])
@@ -104,6 +126,10 @@ function candleSignal(symbol, candles){
     return {symbol,error:'Storico insufficiente per indicatori e media di 20 volumi'};
   const closes=rows.map(c=>c.close), volumes=rows.map(c=>c.volume);
   const fast=ema(closes,Number(cfg.emaFast)), slow=ema(closes,Number(cfg.emaSlow)), rv=rsi(closes,Number(cfg.rsiPeriod));
+  const fastCheck=emaCheck(closes,Number(cfg.emaFast)),slowCheck=emaCheck(closes,Number(cfg.emaSlow)),rsiCheckValue=rsiCheck(closes,Number(cfg.rsiPeriod));
+  const emaDiff=Math.max(Math.abs(fast-fastCheck),Math.abs(slow-slowCheck));
+  const rsiDiff=Math.abs(rv-rsiCheckValue);
+  const mathCheck=Number.isFinite(emaDiff)&&Number.isFinite(rsiDiff)&&emaDiff<0.000001&&rsiDiff<0.000001;
   if(fast===null||slow===null||rv===null)return {symbol,error:'Indicatori non calcolabili'};
   const recentVol=volumes.at(-1), prior=volumes.slice(-21,-1);
   const avgVol=prior.reduce((a,b)=>a+b,0)/20;
@@ -118,13 +144,14 @@ function candleSignal(symbol, candles){
   if(gapCount)qualityIssues.push('interruzioni nello storico');
   if(ageMs>intervalMs*1.5)qualityIssues.push('ultima candela non recente');
   if(recentVol===0)qualityIssues.push('volume ultima candela pari a zero');
+  if(!mathCheck)qualityIssues.push('verifica matematica indicatori non coincidente');
   const dataQuality=qualityIssues.length?'DA VERIFICARE':'COERENTE';
   // Never rank a signal positively when its source candles fail integrity checks.
   const rawScore=(trend?30:0)+(slope?20:0)+(momentum?20:0)+(rsiOk?15:0)+(volumeOk?15:0);
   const score=dataQuality==='COERENTE'?rawScore:0;
   const signal=score===100?'SETUP DA VALUTARE':score>=65?'IN OSSERVAZIONE':'NESSUN SETUP';
   return {symbol,price:closes.at(-1),fast,slow,rsi:rv,rel,latestVol:recentVol,avgVol,candleTime:latest.start,
-    momentumPct,trend,slope,momentum,rsiOk,volumeOk,score,signal,candles:rows.length,duplicateCount,gapCount,missingIntervals,maxGapMs,ageMinutes,dataQuality,qualityIssues,historyStart:rows[0].start,latestClose:latest.start+intervalMs};
+    momentumPct,trend,slope,momentum,rsiOk,volumeOk,score,signal,candles:rows.length,duplicateCount,gapCount,missingIntervals,maxGapMs,ageMinutes,dataQuality,qualityIssues,emaDiff,rsiDiff,mathCheck,historyStart:rows[0].start,latestClose:latest.start+intervalMs};
 }
 function renderRankings(){
   const ranked=analysisRows.filter(x=>!x.error&&Number.isFinite(x.score)).slice().sort((a,b)=>b.score-a.score||b.momentumPct-a.momentumPct);
@@ -145,7 +172,7 @@ function renderRankings(){
 function renderSignals(){
   $('analysisCount').textContent=analysisRows.length?`${analysisRows.length} analizzate`:'In attesa';
   renderRankings();
-  $('signals').innerHTML=analysisRows.length?analysisRows.map(x=>x.error?`<div class="signal"><div class="signal-title"><b>${safe(x.symbol)}</b><span class="tag warn">DATI INSUFFICIENTI</span></div><div class="signal-meta">${safe(x.error)}</div></div>`:`<div class="signal"><div class="signal-title"><b>${safe(x.symbol)}</b><span class="tag ${x.score===100?'good':x.score>=65?'warn':'bad'}">${safe(x.signal)} · ${x.score}/100</span></div><div class="signal-meta">Prezzo ${priceFmt(x.price)} · EMA ${cfg.emaFast}: ${x.fast.toFixed(6)} · EMA ${cfg.emaSlow}: ${x.slow.toFixed(6)}<br>RSI ${x.rsi.toFixed(1)} · Volume relativo ${x.rel.toFixed(2)}x · Momentum 3 candele: ${x.momentumPct.toFixed(3)}%<br>Volume ultima candela: ${x.latestVol.toFixed(6)} · Media 20: ${x.avgVol.toFixed(6)} · Rapporto: ${(x.latestVol/x.avgVol).toFixed(3)}x<br>Qualità dati: ${x.dataQuality} · Candele: ${x.candles} · Duplicati: ${x.duplicateCount} · Interruzioni: ${x.gapCount} (${x.missingIntervals} intervalli mancanti)<br>Età ultima candela: ${x.ageMinutes.toFixed(1)} min · ${x.qualityIssues.length?x.qualityIssues.join(' · '):'nessuna anomalia rilevata'}<br>Storico: ${new Date(x.historyStart).toLocaleString('it-IT')} → Ultima chiusura: ${new Date(x.latestClose).toLocaleString('it-IT')}<br>${x.trend?'EMA rialzista':'EMA non rialzista'} · ${x.slope?'EMA veloce in salita':'EMA veloce piatta/in discesa'} · ${x.momentum?'Momentum positivo':'Momentum negativo'} · ${x.rsiOk?'RSI nel range':'RSI fuori range'} · ${x.volumeOk?'Volume sufficiente':'Volume sotto soglia'}</div>${x.score===100&&quoteCurrency==='EUR'?`<button data-entry="${safe(x.symbol)}" data-price="${x.price}">Apri paper trade</button>`:x.score===100?'<div class="muted">Paper trading USD non ancora abilitato: importo e P/L richiedono conversione valutaria.</div>':''}</div>`).join(''):'<div class="muted">Nessuna analisi ancora disponibile.</div>';
+  $('signals').innerHTML=analysisRows.length?analysisRows.map(x=>x.error?`<div class="signal"><div class="signal-title"><b>${safe(x.symbol)}</b><span class="tag warn">DATI INSUFFICIENTI</span></div><div class="signal-meta">${safe(x.error)}</div></div>`:`<div class="signal"><div class="signal-title"><b>${safe(x.symbol)}</b><span class="tag ${x.score===100?'good':x.score>=65?'warn':'bad'}">${safe(x.signal)} · ${x.score}/100</span></div><div class="signal-meta">Prezzo ${priceFmt(x.price)} · EMA ${cfg.emaFast}: ${x.fast.toFixed(6)} · EMA ${cfg.emaSlow}: ${x.slow.toFixed(6)}<br>RSI ${x.rsi.toFixed(1)} · Volume relativo ${x.rel.toFixed(2)}x · Momentum 3 candele: ${x.momentumPct.toFixed(3)}%<br>Volume ultima candela: ${x.latestVol.toFixed(6)} · Media 20: ${x.avgVol.toFixed(6)} · Rapporto: ${(x.latestVol/x.avgVol).toFixed(3)}x<br>Qualità dati: ${x.dataQuality} · Candele: ${x.candles} · Duplicati: ${x.duplicateCount} · Interruzioni: ${x.gapCount} (${x.missingIntervals} intervalli mancanti)<br>Età ultima candela: ${x.ageMinutes.toFixed(1)} min · ${x.qualityIssues.length?x.qualityIssues.join(' · '):'nessuna anomalia rilevata'}<br>Controllo matematico interno: ${x.mathCheck?'OK':'DA VERIFICARE'} · Differenza EMA max: ${x.emaDiff.toExponential(2)} · Differenza RSI: ${x.rsiDiff.toExponential(2)}<br>Storico: ${new Date(x.historyStart).toLocaleString('it-IT')} → Ultima chiusura: ${new Date(x.latestClose).toLocaleString('it-IT')}<br>${x.trend?'EMA rialzista':'EMA non rialzista'} · ${x.slope?'EMA veloce in salita':'EMA veloce piatta/in discesa'} · ${x.momentum?'Momentum positivo':'Momentum negativo'} · ${x.rsiOk?'RSI nel range':'RSI fuori range'} · ${x.volumeOk?'Volume sufficiente':'Volume sotto soglia'}</div>${x.score===100&&quoteCurrency==='EUR'?`<button data-entry="${safe(x.symbol)}" data-price="${x.price}">Apri paper trade</button>`:x.score===100?'<div class="muted">Paper trading USD non ancora abilitato: importo e P/L richiedono conversione valutaria.</div>':''}</div>`).join(''):'<div class="muted">Nessuna analisi ancora disponibile.</div>';
 }
 function renderMarket(){
   const top=marketRows.slice(0,Math.max(3,Number(cfg.coinCount)||10));

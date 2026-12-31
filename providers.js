@@ -20,7 +20,7 @@
           const retryAfter = Number(response.headers.get("Retry-After"));
           blockedUntil = Date.now() + (Number.isFinite(retryAfter)&&retryAfter>0 ? retryAfter*1000 : 60000);
         }
-        throw new Error(response.status===429 ? "Limite temporaneo API (429). Pausa automatica prima di riprovare." : "Risposta API HTTP "+response.status);
+        throw new Error(response.status===429 ? "Pausa anti-rate-limit: nuovo tentativo tra "+Math.max(1,Math.ceil((blockedUntil-Date.now())/1000))+" s. (HTTP 429)" : "Risposta API HTTP "+response.status);
       }
       const value = await response.json();
       cache.set(url,{time:Date.now(),value});

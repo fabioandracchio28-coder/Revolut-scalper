@@ -2,33 +2,48 @@
 (() => {
   const base = "https://revolut-scalper-feed.fabio-andracchio28.workers.dev";
   const cache = new Map();
-  let tickerBlockedUntil = 0;
+  let blockedUntil = 0;
   const getJson = async (url, ttlMs) => {
     const now = Date.now(), old = cache.get(url);
-    if (old && now-old.time < ttlMs) return old.value;
+    // Coalesce concurrent requests before checking freshness.
     if (old?.pending) return old.pending;
+    if (old?.value && now-old.time < ttlMs) return old.value;
+    if (now < blockedUntil) {
+      if (old?.value) return old.value; // stale-but-known data is safer than another API request
+      const seconds = Math.ceil((blockedUntil-now)/1000);
+      throw new Error("Pausa anti-rate-limit: nuovo tentativo tra "+seconds+" s.");
+    }
     const pending = (async () => {
-      const r = await fetch(url, {cache:"no-store",headers:{Accept:"application/json"}});
-      if (!r.ok) {
-        if (r.status === 429) tickerBlockedUntil = Date.now()+45000;
-        throw new Error(r.status===429 ? "Limite temporaneo API (429). Attendo prima di riprovare." : "Risposta API HTTP "+r.status);
+      const response = await fetch(url, {cache:"no-store",headers:{Accept:"application/json"}});
+      if (!response.ok) {
+        if (response.status === 429) {
+          const retryAfter = Number(response.headers.get("Retry-After"));
+          blockedUntil = Date.now() + (Number.isFinite(retryAfter)&&retryAfter>0 ? retryAfter*1000 : 60000);
+        }
+        throw new Error(response.status===429 ? "Limite temporaneo API (429). Pausa automatica prima di riprovare." : "Risposta API HTTP "+response.status);
       }
-      const value = await r.json();
+      const value = await response.json();
       cache.set(url,{time:Date.now(),value});
       return value;
     })();
     cache.set(url,{time:now,pending});
     try { return await pending; }
-    catch(e) { cache.delete(url); throw e; }
+    catch(e) {
+      const latest=cache.get(url);
+      if(latest?.pending) {
+        if(old?.value) cache.set(url,{time:old.time,value:old.value});
+        else cache.delete(url);
+      }
+      throw e;
+    }
   };
   const adapters = {
     revolut: {
       id:"revolut",label:"Revolut X",ready:true,
       getTickers:() => {
-        if (Date.now()<tickerBlockedUntil) return Promise.reject(new Error("Pausa anti-rate-limit attiva. Riprovo automaticamente tra poco."));
-        return getJson(base+"/tickers",20000);
+        return getJson(base+"/tickers",30000);
       },
-      getCandles:(symbol,interval=5) => getJson(base+"/candles/"+encodeURIComponent(symbol)+"?interval="+encodeURIComponent(interval),60000)
+      getCandles:(symbol,interval=5) => getJson(base+"/candles/"+encodeURIComponent(symbol)+"?interval="+encodeURIComponent(interval),120000)
     },
     binance:{id:"binance",label:"Binance",ready:false,reason:"Connettore non ancora implementato."},
     kraken:{id:"kraken",label:"Kraken",ready:false,reason:"Connettore non ancora implementato."}

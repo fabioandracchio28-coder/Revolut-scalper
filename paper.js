@@ -46,7 +46,7 @@
     if($('mPnl')){$('mPnl').textContent=(total>=0?'+':'')+eur(total);$('mPnl').style.color=total>=0?'var(--green)':'var(--amber)'}
     if($('positions'))$('positions').innerHTML=state.open.length?state.open.map(p=>{
       const price=mark(p.symbol)??p.entry,pnl=tradePnl(p,price);
-      return '<div class="signal"><div class="signal-title"><b>'+safe(p.symbol)+'</b><b>'+eur(pnl)+'</b></div><div class="signal-meta">Ingresso '+eur(p.entry)+' · Prezzo '+eur(price)+'<br>Stop '+eur(p.sl)+' · Target '+eur(p.tp)+' · Importo '+eur(p.amount)+'<br>Commissione stimata per lato '+(p.feeRate*100).toFixed(3)+'%</div><button class="secondary" data-paper-close="'+p.id+'">Chiudi</button></div>';
+      return '<div class="signal"><div class="signal-title"><b>'+safe(p.symbol)+'</b><b style="color:'+(pnl>=0?'var(--green)':'var(--amber)')+'">'+(pnl>=0?'+':'')+eur(pnl)+'</b></div><div class="signal-meta">Entrata '+eur(p.entry)+' · Prezzo '+eur(price)+'<br>Stop protettivo '+eur(p.sl)+' · '+(p.trailingActive?'Trailing attivo':'Trailing in attesa')+'<br>Importo '+eur(p.amount)+' · '+(p.autoTrail?'Automatico ON':'Automatico OFF')+'</div><div class="actions"><button class="secondary" data-paper-protect="'+p.id+'">Alza stop</button><button class="secondary" data-paper-toggle="'+p.id+'">'+(p.autoTrail?'Pausa auto':'Riprendi auto')+'</button><button class="secondary" data-paper-close="'+p.id+'">Chiudi</button></div></div>';
     }).join(''):'<div class="muted">Nessuna posizione aperta.</div>';
     const wins=state.history.filter(p=>p.pnl>0),losses=state.history.filter(p=>p.pnl<0),n=state.history.length;
     const winRate=n?wins.length/n*100:0,avgWin=wins.length?wins.reduce((a,p)=>a+p.pnl,0)/wins.length:0,avgLoss=losses.length?losses.reduce((a,p)=>a+p.pnl,0)/losses.length:0;

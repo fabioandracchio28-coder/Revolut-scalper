@@ -83,7 +83,7 @@ function renderOpportunityJournal(){
 function registerQualifiedOpportunities(rows){
  const now=Date.now();
  for(const x of rows){
-  if(x.error||x.score!==100||x.dataQuality!=='COERENTE'||!x.volumeOk||!x.multi?.entryEligible)continue;
+  if(x.error||x.score!==100||x.dataQuality!=='COERENTE'||!x.volumeOk||!x.multi?.entryEligible||!operationalState(x).entryEligible)continue;
   const last=opportunityJournal.find(o=>o.symbol===x.symbol);
   if(last&&now-last.createdAt<30*60000)continue;
   const ticker=marketRows.find(t=>t.symbol===x.symbol),price=num(ticker?.last_price||ticker?.mid||x.price);
@@ -240,7 +240,7 @@ function renderSignals(){
       ${multi?[frame('15m trend',multi.trendUp,multi.frames[15]),frame('5m setup',multi.setupUp,multi.frames[5]),frame('1m timing',multi.timingUp,multi.frames[1])].join(' '):''}
       <details class="advanced-tests"><summary>Dettagli tecnici e qualità dati</summary><div class="signal-meta">${details}</div></details>
       <button class="secondary" style="margin-top:7px" data-chart="${safe(x.symbol)}">Apri grafico</button><div class="chart-panel" id="chart-${safe(x.symbol).replace(/[^a-zA-Z0-9]/g, '-')}" hidden></div><button class="secondary" style="margin-top:7px" data-ext="${safe(x.symbol)}">Confronta con Kraken</button><div class="signal-meta" id="ext-${safe(x.symbol).replace(/[^a-zA-Z0-9]/g,'-')}">Confronto esterno non ancora eseguito.</div>
-      ${!x.stale&&x.score===100&&multi?.entryEligible&&quoteCurrency==='EUR'?`<button style="margin-top:8px" data-entry="${safe(x.symbol)}" data-price="${x.price}">Apri paper trade</button>`:x.stale?'<div class="muted">Ingresso disabilitato: attendiamo una nuova analisi aggiornata.</div>':x.score===100&&multi?.entryEligible?'<div class="muted">Paper trading USD non ancora abilitato: importo e P/L richiedono conversione valutaria.</div>':x.score===100?'<div class="muted">Setup tecnico completo, ma manca la conferma del setup 5m o del trigger 1m, oppure i dati multi-timeframe non sono validi.</div>':''}
+      ${!x.stale&&state.entryEligible&&quoteCurrency==='EUR'?`<button style="margin-top:8px" data-entry="${safe(x.symbol)}" data-price="${x.price}">Apri paper trade</button>`:x.stale?'<div class="muted">Ingresso disabilitato: attendiamo una nuova analisi aggiornata.</div>':book.key==='SELL'?'<div class="muted">Ingresso in pausa: pressione di vendita persistente nel book.</div>':x.score===100&&multi?.entryEligible?'<div class="muted">Paper trading USD non ancora abilitato: importo e P/L richiedono conversione valutaria.</div>':x.score===100?'<div class="muted">Setup tecnico completo, ma manca la conferma del setup 5m o del trigger 1m, oppure i dati multi-timeframe non sono validi.</div>':''}
       </div></div>`;
   }).join(''):'<div class="muted">Nessuna analisi ancora disponibile.</div>';
 }

@@ -359,17 +359,15 @@ async function analyzeCandidates(){
     try{
       const frames={};
       const requestTimes={};
-      // Fetch 5m setup and 1m trigger concurrently; the adapter deduplicates
-      // identical requests and applies its short candle cache.
-      const candleRequests=await Promise.all([5,1].map(async tf=>{
+      // Fetch 5m setup and 1m trigger sequentially. Parallel requests can
+      // trigger Revolut's public API rate limit even for a single pair.
+      for(const tf of [5,1]){
         const startedAt=Date.now();
         const json=await provider().getCandles(symbol,tf);
         const finishedAt=Date.now();
-        return {tf,json,startedAt,finishedAt};
-      }));
-      for(const item of candleRequests){
-        frames[item.tf]=candleSignal(name,item.json.data,item.tf);
-        requestTimes[item.tf]={startedAt:item.startedAt,finishedAt:item.finishedAt,cacheOrNetwork:'feed'};
+        frames[tf]=candleSignal(name,json.data,tf);
+        requestTimes[tf]={startedAt,finishedAt,cacheOrNetwork:'feed'};
+        if(tf===5) await wait(1200);
       }
       if(!frames[timeframeMinutes]){const selected=await provider().getCandles(symbol,timeframeMinutes);frames[timeframeMinutes]=candleSignal(name,selected.data,timeframeMinutes);}
       const primary=frames[timeframeMinutes];

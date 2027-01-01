@@ -108,7 +108,7 @@ function updateOpportunityJournal(tickers){
 }
 const defaults={capital:500,amount:50,daily:10,maxOpen:1,volume:100000,spread:.15,coinCount:10,emaFast:9,emaSlow:20,rsiPeriod:14,rsiMin:50,rsiMax:68,volumeFactor:1.2,sl:.5,tp:.8,trailStart:.3,trailDistance:.3,fee:.09};
 let saved={};try{saved=JSON.parse(localStorage.getItem('rs-config')||'{}')||{}}catch(e){}
-let cfg={...defaults,...saved}, quoteCurrency=localStorage.getItem('rs-quote-currency')||'EUR', timeframeMinutes=Number(localStorage.getItem('rs-timeframe')||5), marketRows=[], marketUpdatedAt=null, marketBusy=false, marketRetryAt=0, marketRetryTimer=null, marketCountdownTimer=null, analysisBusy=false, analysisRetryAt=0, analysisRetryTimer=null, analysisCountdownTimer=null, analysisRows=[], lastCandleAnalysis=0;
+let cfg={...defaults,...saved}, quoteCurrency=localStorage.getItem('rs-quote-currency')||'EUR', timeframeMinutes=Number(localStorage.getItem('rs-timeframe')||5), marketRows=[], marketUpdatedAt=null, marketBusy=false, feedRetryAt=0, feedRetryTimer=null, feedCountdownTimer=null, analysisBusy=false, analysisRows=[], lastCandleAnalysis=0;
 const provider=()=>window.RSProviders.active();
 const $=id=>document.getElementById(id), eur=n=>Number(n).toLocaleString('it-IT',{maximumFractionDigits:2})+' €', priceFmt=n=>{const v=Number(n);if(!Number.isFinite(v))return 'n/d';const d=v>=100?2:v>=1?4:v>=0.01?6:v>=0.0001?8:10;return v.toLocaleString('it-IT',{minimumFractionDigits:Math.min(2,d),maximumFractionDigits:d})+(quoteCurrency==='USD'?' USD':' EUR')};
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0};
@@ -378,14 +378,34 @@ $('refreshBook').onclick=loadOrderBook;
 $('clearOpportunityHistory').onclick=()=>{if(confirm('Azzerare tutte le osservazioni salvate su questo dispositivo?')){opportunityJournal=[];saveOpportunityJournal();renderOpportunityJournal();}};
 $('quoteCurrency').onchange=()=>{quoteCurrency=$('quoteCurrency').value;localStorage.setItem('rs-quote-currency',quoteCurrency);analysisRows=[];renderMarket();$('analysisCount').textContent='In attesa';$('signals').innerHTML='<div class="muted">Aggiornamento delle coppie '+quoteCurrency+'…</div>';refreshAll()};
 $('timeframe').onchange=()=>{timeframeMinutes=Number($('timeframe').value);localStorage.setItem('rs-timeframe',String(timeframeMinutes));analysisRows=[];lastCandleAnalysis=0;$('analysisCount').textContent='In attesa';$('signals').innerHTML='<div class="muted">Aggiornamento candele '+$('timeframe').selectedOptions[0].text+'…</div>';refreshAll()};
+function scheduleFeedRetry(message){
+ const match=String(message||'').match(/nuovo tentativo tra\s+(\d+)\s*s/i);
+ if(!match)return;
+ const seconds=Math.max(1,Number(match[1])||60);
+ feedRetryAt=Math.max(feedRetryAt,Date.now()+seconds*1000);
+ if(feedRetryTimer)clearTimeout(feedRetryTimer);
+ if(feedCountdownTimer)clearInterval(feedCountdownTimer);
+ const update=()=>{
+  const left=Math.max(0,Math.ceil((feedRetryAt-Date.now())/1000));
+  $('marketStatus').textContent=left>0?'Feed in pausa anti-rate-limit · nuovo tentativo tra '+left+' s.':'Pausa terminata · aggiornamento in corso…';
+  $('marketStatus').className='status-error';
+  $('analysisCount').textContent=left>0?'Analisi in pausa · nuovo tentativo tra '+left+' s.':'Analisi in ripartenza…';
+  if(left<=0&&feedCountdownTimer){clearInterval(feedCountdownTimer);feedCountdownTimer=null;}
+ };
+ update();feedCountdownTimer=setInterval(update,1000);
+ feedRetryTimer=setTimeout(()=>{
+  feedRetryTimer=null;feedRetryAt=0;
+  if(document.visibilityState==='visible')refreshAll();
+ },Math.max(0,feedRetryAt-Date.now()));
+}
 async function loadMarket(){
-  if(marketBusy)return;marketBusy=true;
+  if(marketBusy||Date.now()<feedRetryAt)return;marketBusy=true;
   try{const json=await provider().getTickers();if(!Array.isArray(json.data))throw new Error('Formato risposta API non riconosciuto.');marketRows=json.data.filter(t=>String(t.symbol||'').endsWith('/'+quoteCurrency)&&num(t.last_price||t.mid)>0).sort((a,b)=>num(b.quote_volume_24h)-num(a.quote_volume_24h));marketUpdatedAt=new Date();updateOpportunityJournal(marketRows);renderMarket();
-  }catch(e){const message=e.message||'errore';$('marketStatus').textContent='Feed non disponibile: '+message;$('marketStatus').className='status-error';$('marketUpdated').textContent='Riprova automatica in attesa.';$('scanTime').textContent='Feed non disponibile: '+message;const match=message.match(/nuovo tentativo tra\s+(\d+)\s*s/i);if(match){marketRetryAt=Date.now()+Number(match[1])*1000;if(marketRetryTimer)clearTimeout(marketRetryTimer);if(marketCountdownTimer)clearInterval(marketCountdownTimer);const updateCountdown=()=>{const left=Math.max(0,Math.ceil((marketRetryAt-Date.now())/1000));$('marketStatus').textContent=left>0?'Feed in pausa anti-rate-limit · nuovo tentativo tra '+left+' s.':'Pausa terminata · aggiornamento in corso…';if(left<=0&&marketCountdownTimer){clearInterval(marketCountdownTimer);marketCountdownTimer=null;}};updateCountdown();marketCountdownTimer=setInterval(updateCountdown,1000);marketRetryTimer=setTimeout(()=>{marketRetryTimer=null;marketRetryAt=0;if(document.visibilityState==='visible')loadMarket();},Number(match[1])*1000);}}
+  }catch(e){const message=e.message||'errore';$('marketStatus').textContent='Feed non disponibile: '+message;$('marketStatus').className='status-error';$('marketUpdated').textContent='Riprova automatica in attesa.';$('scanTime').textContent='Feed non disponibile: '+message;scheduleFeedRetry(message);}
   finally{marketBusy=false}
 }
 async function analyzeCandidates(){
-  if(analysisBusy||!marketRows.length)return;analysisBusy=true;$('analysisCount').textContent='Analisi multi-timeframe in corso…';
+  if(analysisBusy||!marketRows.length||Date.now()<feedRetryAt)return;analysisBusy=true;$('analysisCount').textContent='Analisi multi-timeframe in corso…';
   const stableBases=new Set(['USDC','USDT','EURC','DAI','FDUSD','TUSD','PYUSD']);
   const eligibleCandidates=marketRows.filter(qualifies).filter(t=>!stableBases.has(String(t.symbol||'').split('/')[0]));
   // Prioritize the five liquid radar candidates, then rotate one pair per cycle to limit candle API calls.
@@ -435,12 +455,12 @@ async function analyzeCandidates(){
         primary.multiLabel=!validFrames?'DATI 5m/1m INSUFFICIENTI':!syncOk?'DATI NON SINCRONIZZATI / TROPPO VECCHI':entryEligible?'SETUP 5m + TRIGGER 1m · 15m SOLO CONTESTO':setupUp?'SETUP 5m OK · ATTESA TRIGGER 1m':'SETUP O TRIGGER NON CONFERMATO';
       }
       results.push(primary);
-    }catch(e){const message=e.message||'errore';const previous=analysisRows.find(x=>x.symbol===name&&!x.error);results.push(previous?{...previous,stale:true,staleReason:message}: {symbol:name,error:'Analisi multi-timeframe non riuscita ('+message+')'});const match=message.match(/nuovo tentativo tra\s+(\d+)\s*s/i);if(match){analysisRetryAt=Date.now()+Number(match[1])*1000;break;}}
+    }catch(e){const message=e.message||'errore';const previous=analysisRows.find(x=>x.symbol===name&&!x.error);results.push(previous?{...previous,stale:true,staleReason:message}: {symbol:name,error:'Analisi multi-timeframe non riuscita ('+message+')'});const match=message.match(/nuovo tentativo tra\s+(\d+)\s*s/i);if(match){scheduleFeedRetry(message);break;}}
     if(i<candidates.length-1)await wait(1100);
   }
-  const merged=new Map(analysisRows.map(x=>[x.symbol,x]));for(const item of results){const prior=merged.get(item.symbol);if(item.error&&prior&&!prior.error){merged.set(item.symbol,{...prior,stale:true,staleReason:item.error});}else{merged.set(item.symbol,{...item,stale:!!item.stale,lastAnalyzedAt:item.error?prior?.lastAnalyzedAt:Date.now()});}}analysisRows=Array.from(merged.values()).filter(x=>!x.error||x.stale).sort((a,b)=>Number(!!a.stale)-Number(!!b.stale));registerQualifiedOpportunities(results.filter(x=>!x.error&&!x.stale));lastCandleAnalysis=Date.now();renderSignals();analysisBusy=false;if(analysisRetryAt>Date.now()){if(analysisRetryTimer)clearTimeout(analysisRetryTimer);if(analysisCountdownTimer)clearInterval(analysisCountdownTimer);const updateAnalysisCountdown=()=>{const left=Math.max(0,Math.ceil((analysisRetryAt-Date.now())/1000));const message=left>0?'Pausa anti-rate-limit · nuovo tentativo tra '+left+' s.':'Pausa terminata · analisi in ripartenza…';$('analysisCount').textContent=message;document.querySelectorAll('[data-analysis-error]').forEach(el=>{el.textContent=left>0?'Analisi in pausa per limite API · nuovo tentativo tra '+left+' s.':'Pausa terminata · nuovo tentativo in corso…';});if(left<=0&&analysisCountdownTimer){clearInterval(analysisCountdownTimer);analysisCountdownTimer=null;}};updateAnalysisCountdown();analysisCountdownTimer=setInterval(updateAnalysisCountdown,1000);analysisRetryTimer=setTimeout(()=>{analysisRetryTimer=null;analysisRetryAt=0;if(document.visibilityState==='visible')analyzeCandidates()},Math.max(0,analysisRetryAt-Date.now()));}
+  const merged=new Map(analysisRows.map(x=>[x.symbol,x]));for(const item of results){const prior=merged.get(item.symbol);if(item.error&&prior&&!prior.error){merged.set(item.symbol,{...prior,stale:true,staleReason:item.error});}else{merged.set(item.symbol,{...item,stale:!!item.stale,lastAnalyzedAt:item.error?prior?.lastAnalyzedAt:Date.now()});}}analysisRows=Array.from(merged.values()).filter(x=>!x.error||x.stale).sort((a,b)=>Number(!!a.stale)-Number(!!b.stale));registerQualifiedOpportunities(results.filter(x=>!x.error&&!x.stale));lastCandleAnalysis=Date.now();renderSignals();analysisBusy=false;
 }
-async function refreshAll(){await loadMarket();if(marketRows.length)await analyzeCandidates()}
+async function refreshAll(){if(Date.now()<feedRetryAt)return;await loadMarket();if(Date.now()>=feedRetryAt&&marketRows.length)await analyzeCandidates()}
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page));document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
 $('save').onclick=()=>{let n={};Object.keys(defaults).forEach(k=>n[k]=Number($(k).value));if(n.capital<50||n.amount<10||n.amount>n.capital||n.daily<=0||n.sl<=0||n.tp<=0||n.trailStart<=0||n.trailDistance<=0||n.emaFast>=n.emaSlow||n.rsiMin>=n.rsiMax||n.coinCount<1||n.spread<=0||n.fee<0||n.rsiPeriod<2||n.emaFast<2||n.emaSlow<3){$('msg').textContent='Controlla capitale (min. 50 €), importo (min. 10 € e non superiore al capitale), perdita giornaliera, stop, target e indicatori.';return}cfg=n;localStorage.setItem('rs-config',JSON.stringify(cfg));analysisRows=[];render();$('msg').textContent='Impostazioni salvate. Aggiorno l’analisi tecnica…';refreshAll()};
 $('provider').onchange=()=>{const p=window.RSProviders.get($('provider').value);$('providerStatus').textContent=p&&p.ready?'Provider selezionato.':'Questo connettore non è ancora configurato.';};
@@ -449,9 +469,9 @@ $('refresh').onclick=refreshAll;$('refreshMarket').onclick=refreshAll;
 render();refreshAll();setInterval(renderMarketFreshness,1000);setInterval(()=>{let changed=false;for(const x of analysisRows){if(!x.stale&&x.lastAnalyzedAt&&Date.now()-x.lastAnalyzedAt>90000){x.stale=true;x.staleReason='Analisi tecnica più vecchia di 90 secondi';changed=true;}}if(changed)renderSignals();},5000);
 setTimeout(()=>{renderBookSelector();loadOrderBook()},1800);
 // Rate-limit-aware radar: cached tickers 30s, order book 15s, one candle pair analysis every 30s.
-setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()>=marketRetryAt)loadMarket()},30000);
+setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()>=feedRetryAt)loadMarket()},30000);
 setInterval(()=>{if(document.visibilityState==='visible'&&$('scanner').classList.contains('active'))loadOrderBook()},15000);
-setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()>=analysisRetryAt&&Date.now()-lastCandleAnalysis>=30000)analyzeCandidates()},5000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(Date.now()>=marketRetryAt)loadMarket();if(Date.now()>=analysisRetryAt&&Date.now()-lastCandleAnalysis>=30000)analyzeCandidates();}});
+setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()>=feedRetryAt&&Date.now()-lastCandleAnalysis>=30000)analyzeCandidates()},5000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(Date.now()>=feedRetryAt)refreshAll();}});
 if('serviceWorker'in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!refreshing){refreshing=true;location.reload()}});navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(()=>{});}
 </script><script src="./paper.js"></script></body></html>

@@ -31,9 +31,26 @@ export default {
       return new Response("Not found",{status:404,headers});
     }
     try {
-      const upstream = await fetch(upstreamUrl,{headers:{"Accept":"application/json","User-Agent":"Mozilla/5.0"},cf:{cacheTtl:0,cacheEverything:false}});
+      // Shared edge cache: avoid every app instance hitting Revolut independently.
+      // Tickers are reusable for 20s; candle TTL scales with the requested interval.
+      const interval = url.searchParams.get("interval") || "5";
+      const cacheSeconds = url.pathname === "/" || url.pathname === "/tickers"
+        ? 20
+        : interval === "1" ? 15 : interval === "5" ? 30 : interval === "15" ? 60 : 90;
+      const cache = caches.default;
+      const cacheKey = new Request(upstreamUrl,{method:"GET"});
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        const cachedBody = await cached.text();
+        return new Response(cachedBody,{status:200,headers:{...headers,"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Feed-Cache":"HIT"}});
+      }
+      const upstream = await fetch(upstreamUrl,{headers:{"Accept":"application/json","User-Agent":"Mozilla/5.0"}});
       const body = await upstream.text();
-      return new Response(body,{status:upstream.status,headers:{...headers,"Content-Type":upstream.headers.get("Content-Type")||"application/json; charset=utf-8","Cache-Control":"no-store"}});
+      if (upstream.ok) {
+        const cacheResponse = new Response(body,{status:200,headers:{"Content-Type":upstream.headers.get("Content-Type")||"application/json; charset=utf-8","Cache-Control":"public, max-age="+cacheSeconds}});
+        await cache.put(cacheKey,cacheResponse);
+      }
+      return new Response(body,{status:upstream.status,headers:{...headers,"Content-Type":upstream.headers.get("Content-Type")||"application/json; charset=utf-8","Cache-Control":"no-store","X-Feed-Cache":"MISS"}});
     } catch (error) {
       return new Response(JSON.stringify({error:"upstream_fetch_failed"}),{status:502,headers:{...headers,"Content-Type":"application/json"}});
     }

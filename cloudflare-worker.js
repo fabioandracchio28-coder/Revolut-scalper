@@ -27,7 +27,7 @@ export default {
       if (since && /^\\d+$/.test(since)) params.set("since",since);
       if (until && /^\\d+$/.test(until)) params.set("until",until);
       upstreamUrl = "https://revx.revolut.com/api/1.0/public/candles/"+symbol+"?"+params.toString();
-      cacheSeconds = interval === "1" ? 30 : interval === "5" ? 60 : 120;
+      cacheSeconds = interval === "1" ? 15 : interval === "5" ? 30 : 60;
     } else if (url.pathname.startsWith("/order-book/")) {
       const symbol = decodeURIComponent(url.pathname.slice("/order-book/".length));
       if (!/^[A-Z0-9]+-[A-Z0-9]+$/.test(symbol)) return new Response("Invalid symbol",{status:400,headers});

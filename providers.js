@@ -5,6 +5,7 @@
   let blockedUntil = 0;
   let requestQueue = Promise.resolve();
   let lastNetworkRequestAt = 0;
+  const diagnostics = {requests:0,successes:0,failures:0,rateLimits:0,lastSuccessAt:0,lastErrorAt:0,lastError:"",lastLatencyMs:null,totalLatencyMs:0,latencySamples:0};
   const queueNetworkRequest = task => {
     const run = requestQueue.then(async () => {
       const waitMs = Math.max(0, 900 - (Date.now() - lastNetworkRequestAt));
@@ -28,18 +29,34 @@
       throw new Error("Pausa anti-rate-limit: nuovo tentativo tra "+seconds+" s.");
     }
     const pending = queueNetworkRequest(async () => {
-      const response = await fetch(url, {cache:"no-store",headers:{Accept:"application/json"}});
-      if (!response.ok) {
-        if (response.status === 429) {
-          const raw = Number(response.headers.get("Retry-After"));
-          // Respect the server hint; use a conservative fallback when absent.
-          blockedUntil = Date.now() + (Number.isFinite(raw)&&raw>0 ? (raw>1000?raw:raw*1000) : 60000);
+      const startedAt = Date.now();
+      diagnostics.requests++;
+      try {
+        const response = await fetch(url, {cache:"no-store",headers:{Accept:"application/json"}});
+        if (!response.ok) {
+          if (response.status === 429) {
+            const raw = Number(response.headers.get("Retry-After"));
+            // Respect the server hint; use a conservative fallback when absent.
+            blockedUntil = Date.now() + (Number.isFinite(raw)&&raw>0 ? (raw>1000?raw:raw*1000) : 60000);
+            diagnostics.rateLimits++;
+          }
+          throw new Error(response.status===429 ? "Pausa anti-rate-limit: nuovo tentativo tra "+Math.max(1,Math.ceil((blockedUntil-Date.now())/1000))+" s. (HTTP 429)" : "Risposta API HTTP "+response.status);
         }
-        throw new Error(response.status===429 ? "Pausa anti-rate-limit: nuovo tentativo tra "+Math.max(1,Math.ceil((blockedUntil-Date.now())/1000))+" s. (HTTP 429)" : "Risposta API HTTP "+response.status);
+        const value = await response.json();
+        const latency = Date.now()-startedAt;
+        diagnostics.successes++;
+        diagnostics.lastSuccessAt = Date.now();
+        diagnostics.lastLatencyMs = latency;
+        diagnostics.totalLatencyMs += latency;
+        diagnostics.latencySamples++;
+        cache.set(url,{time:Date.now(),value});
+        return value;
+      } catch(error) {
+        diagnostics.failures++;
+        diagnostics.lastErrorAt = Date.now();
+        diagnostics.lastError = error.message || "Errore feed";
+        throw error;
       }
-      const value = await response.json();
-      cache.set(url,{time:Date.now(),value});
-      return value;
     });
     cache.set(url,{time:now,pending});
     try { return await pending; }
@@ -69,6 +86,7 @@
   window.RSProviders={
     list:()=>Object.values(adapters).map(({id,label,ready,reason})=>({id,label,ready,reason})),
     get:id=>adapters[id]||null,activeId,active:()=>adapters[activeId()],
+    diagnostics:()=>({...diagnostics,averageLatencyMs:diagnostics.latencySamples?Math.round(diagnostics.totalLatencyMs/diagnostics.latencySamples):null,blockedForSeconds:Math.max(0,Math.ceil((blockedUntil-Date.now())/1000))}),
     select:id=>{if(!adapters[id]?.ready)throw new Error("Provider non disponibile.");localStorage.setItem("rs-provider",id);return adapters[id];}
   };
 })();

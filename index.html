@@ -264,7 +264,7 @@ function renderBookSelector(){
 }
 function classifyBookPressure(samples){
  const recent=samples.slice(-3);
- if(recent.length<3||recent.some(x=>Date.now()-x.time>16000))return {key:'INSUFFICIENT',label:'Pressione: campioni insufficienti',tone:'warn'};
+ if(recent.length<3||recent.some(x=>Date.now()-x.time>45000))return {key:'INSUFFICIENT',label:'Pressione: campioni insufficienti',tone:'warn'};
  const values=recent.map(x=>x.imbalance);
  if(values.every(x=>x<=-20)){
   const easing=values[0]<values[1]&&values[1]<values[2]&&(values[2]-values[0])>=8&&recent[2].mid>=recent[0].mid*0.9995;
@@ -304,7 +304,7 @@ async function loadOrderBook(){
   $('bookImbalance').textContent=imbalance===null?'n/d':(imbalance>=0?'+':'')+imbalance.toFixed(1)+'% · '+(imbalance>5?'prevalenza bid':imbalance< -5?'prevalenza ask':'equilibrato');
   if(imbalance!==null&&bestBid>0&&bestAsk>0){
    bookSamples.push({time:Date.now(),imbalance,mid});
-   bookSamples=bookSamples.filter(x=>Date.now()-x.time<=20000).slice(-5);
+   bookSamples=bookSamples.filter(x=>Date.now()-x.time<=45000).slice(-5);
    const pressure=classifyBookPressure(bookSamples);
    bookPressureBySymbol.set(bookSelectedSymbol,{pressure,updatedAt:Date.now()});
    $('bookPressure').textContent=pressure.label;

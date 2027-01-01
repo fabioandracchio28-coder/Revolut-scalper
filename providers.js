@@ -5,7 +5,8 @@
   let blockedUntil = 0;
   let requestQueue = Promise.resolve();
   let lastNetworkRequestAt = 0;
-  const diagnostics = {requests:0,successes:0,failures:0,rateLimits:0,lastSuccessAt:0,lastErrorAt:0,lastError:"",lastLatencyMs:null,totalLatencyMs:0,latencySamples:0};
+  const diagnostics = {requests:0,successes:0,failures:0,rateLimits:0,cacheHits:0,lastSuccessAt:0,lastErrorAt:0,lastError:"",lastLatencyMs:null,totalLatencyMs:0,latencySamples:0,recentRequests:[]};
+  const recordRequest = item => { diagnostics.recentRequests.unshift({...item,at:Date.now()}); diagnostics.recentRequests=diagnostics.recentRequests.slice(0,12); };
   const queueNetworkRequest = task => {
     const run = requestQueue.then(async () => {
       const waitMs = Math.max(0, 900 - (Date.now() - lastNetworkRequestAt));
@@ -22,8 +23,8 @@
   };
   const getJson = async (url, ttlMs) => {
     const now = Date.now(), old = cache.get(url);
-    if (old?.pending) return old.pending;
-    if (old?.value && now-old.time < ttlMs) return old.value;
+    if (old?.pending) { diagnostics.cacheHits++; recordRequest({url,source:"richiesta condivisa",latencyMs:0}); return old.pending; }
+    if (old?.value && now-old.time < ttlMs) { diagnostics.cacheHits++; recordRequest({url,source:"cache",latencyMs:0}); return old.value; }
     if (now < blockedUntil) {
       const seconds = Math.ceil((blockedUntil-now)/1000);
       throw new Error("Pausa anti-rate-limit: nuovo tentativo tra "+seconds+" s.");
@@ -44,6 +45,7 @@
         }
         const value = await response.json();
         const latency = Date.now()-startedAt;
+        recordRequest({url,source:"rete",latencyMs:latency,status:"OK"});
         diagnostics.successes++;
         diagnostics.lastSuccessAt = Date.now();
         diagnostics.lastLatencyMs = latency;
@@ -55,6 +57,7 @@
         diagnostics.failures++;
         diagnostics.lastErrorAt = Date.now();
         diagnostics.lastError = error.message || "Errore feed";
+        recordRequest({url,source:"rete",latencyMs:Date.now()-startedAt,status:"ERRORE"});
         throw error;
       }
     });

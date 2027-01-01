@@ -13,32 +13,33 @@ export default {
     if (request.method === "OPTIONS") return new Response(null,{status:204,headers});
     if (request.method !== "GET") return new Response("Method not allowed",{status:405,headers});
     const url = new URL(request.url);
-    let upstreamUrl;
+    let upstreamUrl, cacheSeconds = 1;
     if (url.pathname === "/" || url.pathname === "/tickers") {
       upstreamUrl = "https://revx.revolut.com/api/1.0/public/tickers?region=EEA";
+      cacheSeconds = 1;
     } else if (url.pathname.startsWith("/candles/")) {
       const symbol = decodeURIComponent(url.pathname.slice("/candles/".length));
       if (!/^[A-Z0-9]+-[A-Z0-9]+$/.test(symbol)) return new Response("Invalid symbol",{status:400,headers});
       const interval = url.searchParams.get("interval") || "5";
       if (!["1","5","15","30","60","240","1440","2880","5760","10080","20160","40320"].includes(interval)) return new Response("Invalid interval",{status:400,headers});
-      const since = url.searchParams.get("since");
-      const until = url.searchParams.get("until");
+      const since = url.searchParams.get("since"), until = url.searchParams.get("until");
       const params = new URLSearchParams({interval,region:"EEA"});
-      if (since && /^\d+$/.test(since)) params.set("since",since);
-      if (until && /^\d+$/.test(until)) params.set("until",until);
+      if (since && /^\\d+$/.test(since)) params.set("since",since);
+      if (until && /^\\d+$/.test(until)) params.set("until",until);
       upstreamUrl = "https://revx.revolut.com/api/1.0/public/candles/"+symbol+"?"+params.toString();
+      cacheSeconds = interval === "1" ? 15 : interval === "5" ? 30 : 60;
+    } else if (url.pathname.startsWith("/order-book/")) {
+      const symbol = decodeURIComponent(url.pathname.slice("/order-book/".length));
+      if (!/^[A-Z0-9]+-[A-Z0-9]+$/.test(symbol)) return new Response("Invalid symbol",{status:400,headers});
+      const limit = url.searchParams.get("limit") || "20";
+      if (!/^([1-9]|[1-4][0-9]|50)$/.test(limit)) return new Response("Invalid limit",{status:400,headers});
+      upstreamUrl = "https://revx.revolut.com/api/2.0/public/order-book/"+symbol+"?"+new URLSearchParams({limit,region:"EEA"}).toString();
+      cacheSeconds = 1;
     } else {
       return new Response("Not found",{status:404,headers});
     }
     try {
-      // Shared edge cache: avoid every app instance hitting Revolut independently.
-      // Tickers are reusable for 20s; candle TTL scales with the requested interval.
-      const interval = url.searchParams.get("interval") || "5";
-      const cacheSeconds = url.pathname === "/" || url.pathname === "/tickers"
-        ? 20
-        : interval === "1" ? 15 : interval === "5" ? 30 : interval === "15" ? 60 : 90;
-      const cache = caches.default;
-      const cacheKey = new Request(upstreamUrl,{method:"GET"});
+      const cache = caches.default, cacheKey = new Request(upstreamUrl,{method:"GET"});
       const cached = await cache.match(cacheKey);
       if (cached) {
         const cachedBody = await cached.text();

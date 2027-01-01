@@ -309,6 +309,7 @@ async function loadOrderBook(){
    bookPressureBySymbol.set(bookSelectedSymbol,{pressure,updatedAt:Date.now()});
    $('bookPressure').textContent=pressure.label;
    $('bookPressure').style.color=pressure.tone==='good'?'var(--green)':pressure.tone==='bad'?'var(--red)':'var(--muted)';
+   if(analysisRows.length)renderSignals();
   }else{$('bookPressure').textContent='Pressione: dati insufficienti.';}
 
   $('bookStatus').textContent='LIVE';$('bookStatus').style.color='var(--green)';
@@ -330,7 +331,7 @@ function renderMarket(){
 function renderExposure(){const pct=cfg.capital>0?cfg.amount/cfg.capital*100:0;const risk=cfg.amount*(Number(cfg.sl)/100+2*Number(cfg.fee)/100);$('exposurePct').textContent=pct.toFixed(1)+'%';$('stopRisk').textContent=eur(risk);}
 function render(){ renderOpportunityJournal();$('quoteCurrency').value=quoteCurrency;$('timeframe').value=String(timeframeMinutes);$('homeMarketTitle').textContent='Mercato '+quoteCurrency;$('pairCountLabel').textContent='Coppie '+quoteCurrency+' ricevute';$('provider').value=window.RSProviders.activeId(); $('mCapital').textContent=eur(cfg.capital);$('mAmount').textContent=eur(cfg.amount);renderExposure();$('vVol').textContent=priceFmt(cfg.volume);$('vSpread').textContent=cfg.spread+'%';$('vDaily').textContent=eur(cfg.daily);$('vSL').textContent=cfg.sl+'%';$('vTP').textContent=cfg.tp+'%';$('vOpen').textContent=cfg.maxOpen;Object.keys(defaults).forEach(k=>$(k).value=cfg[k]);renderMarket();renderSignals() }
 function go(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===p));document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));scrollTo(0,0)}
-$('bookSymbol').onchange=()=>{bookSelectedSymbol=$('bookSymbol').value;localStorage.setItem('rs-book-symbol',bookSelectedSymbol);loadOrderBook();};
+$('bookSymbol').onchange=()=>{bookSelectedSymbol=$('bookSymbol').value;bookSamples=[];localStorage.setItem('rs-book-symbol',bookSelectedSymbol);loadOrderBook();if(analysisRows.length)renderSignals();};
 $('refreshBook').onclick=loadOrderBook;
 $('clearOpportunityHistory').onclick=()=>{if(confirm('Azzerare tutte le osservazioni salvate su questo dispositivo?')){opportunityJournal=[];saveOpportunityJournal();renderOpportunityJournal();}};
 $('quoteCurrency').onchange=()=>{quoteCurrency=$('quoteCurrency').value;localStorage.setItem('rs-quote-currency',quoteCurrency);analysisRows=[];renderMarket();$('analysisCount').textContent='In attesa';$('signals').innerHTML='<div class="muted">Aggiornamento delle coppie '+quoteCurrency+'…</div>';refreshAll()};

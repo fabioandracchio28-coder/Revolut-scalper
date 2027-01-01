@@ -39,12 +39,12 @@
   const adapters = {
     revolut: {
       id:"revolut",label:"Revolut X",ready:true,
-      getTickers:() => getJson(base+"/tickers",1000),
+      getTickers:() => getJson(base+"/tickers",30000),
       getCandles:(symbol,interval=5) => {
-        const tf=Number(interval)||5, ttl=tf<=1?15000:tf<=5?30000:60000;
+        const tf=Number(interval)||5, ttl=tf<=1?30000:tf<=5?60000:120000;
         return getJson(base+"/candles/"+encodeURIComponent(symbol)+"?interval="+encodeURIComponent(interval),ttl);
       },
-      getOrderBook:(symbol,limit=20) => getJson(base+"/order-book/"+encodeURIComponent(symbol)+"?limit="+encodeURIComponent(limit),1000)
+      getOrderBook:(symbol,limit=20) => getJson(base+"/order-book/"+encodeURIComponent(symbol)+"?limit="+encodeURIComponent(limit),15000)
     },
     binance:{id:"binance",label:"Binance",ready:false,reason:"Connettore non ancora implementato."},
     kraken:{id:"kraken",label:"Kraken",ready:false,reason:"Connettore non ancora implementato."}

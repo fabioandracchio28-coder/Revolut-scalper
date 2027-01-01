@@ -359,17 +359,19 @@ async function analyzeCandidates(){
     try{
       const frames={};
       const requestTimes={};
-      // Fetch 5m setup and 1m trigger sequentially. Parallel requests can
-      // trigger Revolut's public API rate limit even for a single pair.
-      for(const tf of [5,1]){
+      // Acquire the 15m context, 5m setup and 1m trigger sequentially.
+      // The provider cache keeps the slower 15m candles reusable between scans.
+      // Never parallelize these calls: Revolut's public feed can return HTTP 429.
+      const requiredFrames=[...new Set([15,5,1,Number(timeframeMinutes)||5])];
+      for(let frameIndex=0;frameIndex<requiredFrames.length;frameIndex++){
+        const tf=requiredFrames[frameIndex];
         const startedAt=Date.now();
         const json=await provider().getCandles(symbol,tf);
         const finishedAt=Date.now();
         frames[tf]=candleSignal(name,json.data,tf);
         requestTimes[tf]={startedAt,finishedAt,cacheOrNetwork:'feed'};
-        if(tf===5) await wait(1200);
+        if(frameIndex<requiredFrames.length-1) await wait(900);
       }
-      if(!frames[timeframeMinutes]){const selected=await provider().getCandles(symbol,timeframeMinutes);frames[timeframeMinutes]=candleSignal(name,selected.data,timeframeMinutes);}
       const primary=frames[timeframeMinutes];
       if(!primary.error){
         const slow=frames[15]||null,setup=frames[5],timing=frames[1];

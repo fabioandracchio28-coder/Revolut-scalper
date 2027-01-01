@@ -41,7 +41,7 @@
     revolut: {
       id:"revolut",label:"Revolut X",ready:true,
       getTickers:() => {
-        return getJson(base+"/tickers",30000);
+        return getJson(base+"/tickers",10000);
       },
       getCandles:(symbol,interval=5) => { const tf=Number(interval)||5; const ttl=tf<=1?15000:tf<=5?30000:tf<=15?60000:90000; return getJson(base+"/candles/"+encodeURIComponent(symbol)+"?interval="+encodeURIComponent(interval),ttl); }
     },

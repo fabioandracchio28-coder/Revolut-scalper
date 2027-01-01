@@ -200,7 +200,7 @@ function renderRankings(){
   const ranked=analysisRows.filter(x=>!x.error&&Number.isFinite(x.score)).slice().sort((a,b)=>Number(operationalState(b).entryEligible)-Number(operationalState(a).entryEligible)||Number(operationalState(b).tone==='warn')-Number(operationalState(a).tone==='warn')||b.score-a.score||b.momentumPct-a.momentumPct);
   const top=ranked.slice(0,3);
   const radar=marketRows.filter(qualifies).filter(t=>!['USDC','USDT','EURC','DAI','FDUSD','TUSD','PYUSD'].includes(String(t.symbol||'').split('/')[0])).slice().sort((a,b)=>Math.abs(changePct(b)??0)-Math.abs(changePct(a)??0)||num(b.quote_volume_24h)-num(a.quote_volume_24h)).slice(0,6);
-  const radarHtml=radar.length?'<div class="signal"><b>Monitoraggio rapido · 6 coppie</b><div class="muted">Queste coppie restano visibili subito grazie ai ticker. L’analisi tecnica viene completata progressivamente, senza nascondere le altre.</div>'+radar.map((t,i)=>{const a=analysisRows.find(x=>x.symbol===t.symbol),status=!a?'Analisi in attesa':a.error?'Dati insufficienti':a.stale?'Ultima analisi non aggiornata':a.multi?.entryEligible&&a.score===100?'Setup 5m + trigger 1m OK':a.multi?.alignment?'Analizzata · setup non completo':'Analisi multi-timeframe da completare';const tone=!a||a.error||a.stale?'warn':a.multi?.entryEligible&&a.score===100?'good':'muted';return '<div class="signal-meta" style="margin-top:10px"><b>'+(i+1)+'. '+safe(t.symbol)+'</b> · '+priceFmt(t.last_price||t.mid)+' · 24h '+pct(changePct(t))+'<br>Spread '+(spreadOf(t)===null?'n/d':spreadOf(t).toFixed(3)+'%')+' · Volume 24h '+priceFmt(t.quote_volume_24h)+'<br><span class="tag '+tone+'">'+status+'</span>'+(a&&!a.error?' · Indicatori '+a.score+'/100':'')+'</div>';}).join('')+'</div>':'<div class="muted">Radar in attesa dei ticker.</div>';
+  const radarHtml=radar.length?'<div class="signal"><b>Monitoraggio rapido · 6 coppie</b><div class="muted">Queste coppie restano visibili subito grazie ai ticker. L’analisi tecnica viene completata progressivamente, senza nascondere le altre.</div>'+radar.map((t,i)=>{const a=analysisRows.find(x=>x.symbol===t.symbol),status=!a?'In coda · priorità '+(i+1):a.error?'Dati insufficienti':a.stale?'Ultima analisi non aggiornata':a.multi?.entryEligible&&a.score===100?'Setup 5m + trigger 1m OK':a.multi?.alignment?'Analizzata · setup non completo':'Analisi multi-timeframe da completare';const tone=!a||a.error||a.stale?'warn':a.multi?.entryEligible&&a.score===100?'good':'muted';return '<div class="signal-meta" style="margin-top:10px"><b>'+(i+1)+'. '+safe(t.symbol)+'</b> · '+priceFmt(t.last_price||t.mid)+' · 24h '+pct(changePct(t))+'<br>Spread '+(spreadOf(t)===null?'n/d':spreadOf(t).toFixed(3)+'%')+' · Volume 24h '+priceFmt(t.quote_volume_24h)+'<br><span class="tag '+tone+'">'+status+'</span>'+(a&&!a.error?' · Indicatori '+a.score+'/100':'')+'</div>';}).join('')+'</div>':'<div class="muted">Radar in attesa dei ticker.</div>';
   const missing=x=>[
     !x.trend?'EMA veloce sopra EMA lenta':null,
     !x.slope?'Pendenza EMA positiva':null,
@@ -347,7 +347,10 @@ async function analyzeCandidates(){
   const stableBases=new Set(['USDC','USDT','EURC','DAI','FDUSD','TUSD','PYUSD']);
   const eligibleCandidates=marketRows.filter(qualifies).filter(t=>!stableBases.has(String(t.symbol||'').split('/')[0]));
   // Prioritize the five liquid radar candidates, then rotate one pair per cycle to limit candle API calls.
-  const radarCandidates=eligibleCandidates.slice().sort((a,b)=>Math.abs(changePct(b)??0)-Math.abs(changePct(a)??0)||num(b.quote_volume_24h)-num(a.quote_volume_24h)).slice(0,5);
+  const rankedCandidates=eligibleCandidates.slice().sort((a,b)=>Math.abs(changePct(b)??0)-Math.abs(changePct(a)??0)||num(b.quote_volume_24h)-num(a.quote_volume_24h));
+  const preferredQuote=quoteCurrency==='USD'?'BTC/USD':'BTC/EUR';
+  const priorityBtc=rankedCandidates.find(t=>t.symbol===preferredQuote)||rankedCandidates.find(t=>t.symbol==='BTC/EUR'||t.symbol==='BTC/USD');
+  const radarCandidates=[...(priorityBtc?[priorityBtc]:[]),...rankedCandidates.filter(t=>t!==priorityBtc)].slice(0,5);
   const analysisCandidateIndex=Number(localStorage.getItem('rs-analysis-candidate-index')||0)%Math.max(1,radarCandidates.length);
   const candidates=radarCandidates.length?[radarCandidates[analysisCandidateIndex]]:[],results=[];
   if(radarCandidates.length)localStorage.setItem('rs-analysis-candidate-index',String((analysisCandidateIndex+1)%radarCandidates.length));
@@ -356,13 +359,17 @@ async function analyzeCandidates(){
     try{
       const frames={};
       const requestTimes={};
-      for(const tf of [5,1]){
+      // Fetch 5m setup and 1m trigger concurrently; the adapter deduplicates
+      // identical requests and applies its short candle cache.
+      const candleRequests=await Promise.all([5,1].map(async tf=>{
         const startedAt=Date.now();
         const json=await provider().getCandles(symbol,tf);
         const finishedAt=Date.now();
-        frames[tf]=candleSignal(name,json.data,tf);
-        requestTimes[tf]={startedAt,finishedAt,cacheOrNetwork:'feed'};
-        if(tf!==1)await wait(2500);
+        return {tf,json,startedAt,finishedAt};
+      }));
+      for(const item of candleRequests){
+        frames[item.tf]=candleSignal(name,item.json.data,item.tf);
+        requestTimes[item.tf]={startedAt:item.startedAt,finishedAt:item.finishedAt,cacheOrNetwork:'feed'};
       }
       if(!frames[timeframeMinutes]){const selected=await provider().getCandles(symbol,timeframeMinutes);frames[timeframeMinutes]=candleSignal(name,selected.data,timeframeMinutes);}
       const primary=frames[timeframeMinutes];
@@ -398,10 +405,10 @@ $('reset').onclick=()=>{cfg={...defaults};localStorage.setItem('rs-config',JSON.
 $('refresh').onclick=refreshAll;$('refreshMarket').onclick=refreshAll;
 render();refreshAll();
 setTimeout(()=>{renderBookSelector();loadOrderBook()},1800);
-// Automatic refresh: tickers every 15 seconds; one radar-prioritized candle analysis every 90 seconds.
+// Fast radar cycle: tickers every 15s; one prioritized pair every 15s. BTC/EUR is first.
 setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()>=marketRetryAt)loadMarket()},15000);
 setInterval(()=>{if(document.visibilityState==='visible'&&$('scanner').classList.contains('active'))loadOrderBook()},5000);
-setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()>=analysisRetryAt&&Date.now()-lastCandleAnalysis>=90000)analyzeCandidates()},10000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(Date.now()>=marketRetryAt)loadMarket();if(Date.now()>=analysisRetryAt&&Date.now()-lastCandleAnalysis>=90000)analyzeCandidates();}});
+setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()>=analysisRetryAt&&Date.now()-lastCandleAnalysis>=15000)analyzeCandidates()},5000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(Date.now()>=marketRetryAt)loadMarket();if(Date.now()>=analysisRetryAt&&Date.now()-lastCandleAnalysis>=15000)analyzeCandidates();}});
 if('serviceWorker'in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!refreshing){refreshing=true;location.reload()}});navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(()=>{});}
 </script><script src="./paper.js"></script></body></html>

@@ -3,6 +3,22 @@
   const base = "https://revolut-scalper-feed.fabio-andracchio28.workers.dev";
   const cache = new Map();
   let blockedUntil = 0;
+  let requestQueue = Promise.resolve();
+  let lastNetworkRequestAt = 0;
+  const queueNetworkRequest = task => {
+    const run = requestQueue.then(async () => {
+      const waitMs = Math.max(0, 900 - (Date.now() - lastNetworkRequestAt));
+      if (waitMs) await new Promise(resolve => setTimeout(resolve, waitMs));
+      if (Date.now() < blockedUntil) {
+        const seconds = Math.ceil((blockedUntil - Date.now()) / 1000);
+        throw new Error("Pausa anti-rate-limit: nuovo tentativo tra " + seconds + " s.");
+      }
+      lastNetworkRequestAt = Date.now();
+      return task();
+    });
+    requestQueue = run.catch(() => {});
+    return run;
+  };
   const getJson = async (url, ttlMs) => {
     const now = Date.now(), old = cache.get(url);
     if (old?.pending) return old.pending;
@@ -11,12 +27,12 @@
       const seconds = Math.ceil((blockedUntil-now)/1000);
       throw new Error("Pausa anti-rate-limit: nuovo tentativo tra "+seconds+" s.");
     }
-    const pending = (async () => {
+    const pending = queueNetworkRequest(async () => {
       const response = await fetch(url, {cache:"no-store",headers:{Accept:"application/json"}});
       if (!response.ok) {
         if (response.status === 429) {
           const raw = Number(response.headers.get("Retry-After"));
-          // Revolut documents Retry-After in milliseconds.
+          // Respect the server hint; use a conservative fallback when absent.
           blockedUntil = Date.now() + (Number.isFinite(raw)&&raw>0 ? (raw>1000?raw:raw*1000) : 60000);
         }
         throw new Error(response.status===429 ? "Pausa anti-rate-limit: nuovo tentativo tra "+Math.max(1,Math.ceil((blockedUntil-Date.now())/1000))+" s. (HTTP 429)" : "Risposta API HTTP "+response.status);
@@ -24,7 +40,7 @@
       const value = await response.json();
       cache.set(url,{time:Date.now(),value});
       return value;
-    })();
+    });
     cache.set(url,{time:now,pending});
     try { return await pending; }
     catch(e) {

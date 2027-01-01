@@ -13,10 +13,10 @@ export default {
     if (request.method === "OPTIONS") return new Response(null,{status:204,headers});
     if (request.method !== "GET") return new Response("Method not allowed",{status:405,headers});
     const url = new URL(request.url);
-    let upstreamUrl, cacheSeconds = 1;
+    let upstreamUrl, cacheSeconds = 30;
     if (url.pathname === "/" || url.pathname === "/tickers") {
       upstreamUrl = "https://revx.revolut.com/api/1.0/public/tickers?region=EEA";
-      cacheSeconds = 1;
+      cacheSeconds = 30;
     } else if (url.pathname.startsWith("/candles/")) {
       const symbol = decodeURIComponent(url.pathname.slice("/candles/".length));
       if (!/^[A-Z0-9]+-[A-Z0-9]+$/.test(symbol)) return new Response("Invalid symbol",{status:400,headers});
@@ -27,14 +27,14 @@ export default {
       if (since && /^\\d+$/.test(since)) params.set("since",since);
       if (until && /^\\d+$/.test(until)) params.set("until",until);
       upstreamUrl = "https://revx.revolut.com/api/1.0/public/candles/"+symbol+"?"+params.toString();
-      cacheSeconds = interval === "1" ? 15 : interval === "5" ? 30 : 60;
+      cacheSeconds = interval === "1" ? 30 : interval === "5" ? 60 : 120;
     } else if (url.pathname.startsWith("/order-book/")) {
       const symbol = decodeURIComponent(url.pathname.slice("/order-book/".length));
       if (!/^[A-Z0-9]+-[A-Z0-9]+$/.test(symbol)) return new Response("Invalid symbol",{status:400,headers});
       const limit = url.searchParams.get("limit") || "20";
       if (!/^([1-9]|[1-4][0-9]|50)$/.test(limit)) return new Response("Invalid limit",{status:400,headers});
       upstreamUrl = "https://revx.revolut.com/api/2.0/public/order-book/"+symbol+"?"+new URLSearchParams({limit,region:"EEA"}).toString();
-      cacheSeconds = 1;
+      cacheSeconds = 15;
     } else {
       return new Response("Not found",{status:404,headers});
     }

@@ -224,6 +224,14 @@ function renderLogicComparison(){
  $('logicComparison').innerHTML=`Coppie analizzate: <b>${rows.length}</b><br>Vecchia logica · 15m + 5m + 1m: <b>${old.length}</b> setup idonei<br>Nuova logica · 5m + 1m: <b>${current.length}</b> setup idonei<br><b>Setup aggiuntivi della nuova logica: ${additional.length}</b>${additional.length?' · '+additional.map(x=>safe(x.symbol)).join(', '):''}<br><span class="muted">Fotografia dell’ultima analisi; il numero può cambiare a ogni aggiornamento. Nessun risultato o profitto è simulato in questa schermata.</span>`;
 }
 function renderSignals(){
+  // Preserve user-open technical details and charts when fresh analysis rerenders the signal cards.
+  const signalsRoot=$('signals');
+  const openDetails=new Set(Array.from(signalsRoot.querySelectorAll('.advanced-tests[open]')).map(el=>el.dataset.symbol));
+  const openCharts=new Map();
+  signalsRoot.querySelectorAll('.chart-panel:not([hidden])').forEach(panel=>{
+    const button=signalsRoot.querySelector('[data-chart="'+panel.dataset.symbol+'"]');
+    if(panel.dataset.symbol)openCharts.set(panel.dataset.symbol,{html:panel.innerHTML});
+  });
   $('analysisCount').textContent=analysisRows.length?`${analysisRows.length} analizzate`:'In attesa';
   renderRankings();
   renderLogicComparison();
@@ -238,11 +246,21 @@ function renderSignals(){
       RSI ${x.rsi.toFixed(1)} · Volume ${x.rel.toFixed(2)}x · Prezzo ${priceFmt(x.price)}<br>
       <b>Multi-timeframe:</b> ${multi?multi.multiLabel||'analisi disponibile':'non disponibile'}<br>      <b>Order book:</b> ${safe(book.label)}<br>
       ${multi?[frame('15m trend',multi.trendUp,multi.frames[15]),frame('5m setup',multi.setupUp,multi.frames[5]),frame('1m timing',multi.timingUp,multi.frames[1])].join(' '):''}
-      <details class="advanced-tests"><summary>Dettagli tecnici e qualità dati</summary><div class="signal-meta">${details}</div></details>
-      <button class="secondary" style="margin-top:7px" data-chart="${safe(x.symbol)}">Apri grafico</button><div class="chart-panel" id="chart-${safe(x.symbol).replace(/[^a-zA-Z0-9]/g, '-')}" hidden></div><button class="secondary" style="margin-top:7px" data-ext="${safe(x.symbol)}">Confronta con Kraken</button><div class="signal-meta" id="ext-${safe(x.symbol).replace(/[^a-zA-Z0-9]/g,'-')}">Confronto esterno non ancora eseguito.</div>
+      <details class="advanced-tests" data-symbol="${safe(x.symbol)}"><summary>Dettagli tecnici e qualità dati</summary><div class="signal-meta">${details}</div></details>
+      <button class="secondary" style="margin-top:7px" data-chart="${safe(x.symbol)}">Apri grafico</button><div class="chart-panel" data-symbol="${safe(x.symbol)}" id="chart-${safe(x.symbol).replace(/[^a-zA-Z0-9]/g, '-')}" hidden></div><button class="secondary" style="margin-top:7px" data-ext="${safe(x.symbol)}">Confronta con Kraken</button><div class="signal-meta" id="ext-${safe(x.symbol).replace(/[^a-zA-Z0-9]/g,'-')}">Confronto esterno non ancora eseguito.</div>
       ${!x.stale&&state.entryEligible&&quoteCurrency==='EUR'?`<button style="margin-top:8px" data-entry="${safe(x.symbol)}" data-price="${x.price}">Apri paper trade</button>`:x.stale?'<div class="muted">Ingresso disabilitato: attendiamo una nuova analisi aggiornata.</div>':book.key==='SELL'?'<div class="muted">Ingresso in pausa: pressione di vendita persistente nel book.</div>':x.score===100&&multi?.entryEligible?'<div class="muted">Paper trading USD non ancora abilitato: importo e P/L richiedono conversione valutaria.</div>':x.score===100?'<div class="muted">Setup tecnico completo, ma manca la conferma del setup 5m o del trigger 1m, oppure i dati multi-timeframe non sono validi.</div>':''}
       </div></div>`;
   }).join(''):'<div class="muted">Nessuna analisi ancora disponibile.</div>';
+  // Restore expanded technical details after the HTML refresh.
+  signalsRoot.querySelectorAll('.advanced-tests[data-symbol]').forEach(el=>{
+    if(openDetails.has(el.dataset.symbol))el.open=true;
+  });
+  // Restore charts already opened by the user; their rendered SVG remains visible.
+  for(const [symbol,state] of openCharts){
+    const panel=signalsRoot.querySelector('.chart-panel[data-symbol="'+symbol+'"]');
+    const button=signalsRoot.querySelector('[data-chart="'+symbol+'"]');
+    if(panel&&button){panel.innerHTML=state.html;panel.hidden=false;button.textContent='Chiudi grafico';}
+  }
 }
 function drawCandlesSvg(rows){
  const data=rows.filter(c=>c.open>0&&c.high>0&&c.low>0&&c.close>0).slice(-60); if(data.length<3)return '<div class="chart-caption">Dati OHLC insufficienti per disegnare le candele.</div>';

@@ -405,10 +405,10 @@ $('reset').onclick=()=>{cfg={...defaults};localStorage.setItem('rs-config',JSON.
 $('refresh').onclick=refreshAll;$('refreshMarket').onclick=refreshAll;
 render();refreshAll();
 setTimeout(()=>{renderBookSelector();loadOrderBook()},1800);
-// Fast radar cycle: tickers every 15s; one prioritized pair every 15s. BTC/EUR is first.
-setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()>=marketRetryAt)loadMarket()},15000);
-setInterval(()=>{if(document.visibilityState==='visible'&&$('scanner').classList.contains('active'))loadOrderBook()},5000);
-setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()>=analysisRetryAt&&Date.now()-lastCandleAnalysis>=15000)analyzeCandidates()},5000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(Date.now()>=marketRetryAt)loadMarket();if(Date.now()>=analysisRetryAt&&Date.now()-lastCandleAnalysis>=15000)analyzeCandidates();}});
+// Rate-limit-aware radar: cached tickers 30s, order book 15s, one candle pair analysis every 30s.
+setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()>=marketRetryAt)loadMarket()},30000);
+setInterval(()=>{if(document.visibilityState==='visible'&&$('scanner').classList.contains('active'))loadOrderBook()},15000);
+setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()>=analysisRetryAt&&Date.now()-lastCandleAnalysis>=30000)analyzeCandidates()},5000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(Date.now()>=marketRetryAt)loadMarket();if(Date.now()>=analysisRetryAt&&Date.now()-lastCandleAnalysis>=30000)analyzeCandidates();}});
 if('serviceWorker'in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!refreshing){refreshing=true;location.reload()}});navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(()=>{});}
 </script><script src="./paper.js"></script></body></html>

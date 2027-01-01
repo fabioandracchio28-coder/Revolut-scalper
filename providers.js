@@ -5,11 +5,9 @@
   let blockedUntil = 0;
   const getJson = async (url, ttlMs) => {
     const now = Date.now(), old = cache.get(url);
-    // Coalesce concurrent requests before checking freshness.
     if (old?.pending) return old.pending;
     if (old?.value && now-old.time < ttlMs) return old.value;
     if (now < blockedUntil) {
-      // Do not silently serve stale market data while rate-limited.
       const seconds = Math.ceil((blockedUntil-now)/1000);
       throw new Error("Pausa anti-rate-limit: nuovo tentativo tra "+seconds+" s.");
     }
@@ -17,8 +15,9 @@
       const response = await fetch(url, {cache:"no-store",headers:{Accept:"application/json"}});
       if (!response.ok) {
         if (response.status === 429) {
-          const retryAfter = Number(response.headers.get("Retry-After"));
-          blockedUntil = Date.now() + (Number.isFinite(retryAfter)&&retryAfter>0 ? retryAfter*1000 : 60000);
+          const raw = Number(response.headers.get("Retry-After"));
+          // Revolut documents Retry-After in milliseconds.
+          blockedUntil = Date.now() + (Number.isFinite(raw)&&raw>0 ? (raw>1000?raw:raw*1000) : 60000);
         }
         throw new Error(response.status===429 ? "Pausa anti-rate-limit: nuovo tentativo tra "+Math.max(1,Math.ceil((blockedUntil-Date.now())/1000))+" s. (HTTP 429)" : "Risposta API HTTP "+response.status);
       }
@@ -40,10 +39,12 @@
   const adapters = {
     revolut: {
       id:"revolut",label:"Revolut X",ready:true,
-      getTickers:() => {
-        return getJson(base+"/tickers",10000);
+      getTickers:() => getJson(base+"/tickers",1000),
+      getCandles:(symbol,interval=5) => {
+        const tf=Number(interval)||5, ttl=tf<=1?15000:tf<=5?30000:60000;
+        return getJson(base+"/candles/"+encodeURIComponent(symbol)+"?interval="+encodeURIComponent(interval),ttl);
       },
-      getCandles:(symbol,interval=5) => { const tf=Number(interval)||5; const ttl=tf<=1?15000:tf<=5?30000:tf<=15?60000:90000; return getJson(base+"/candles/"+encodeURIComponent(symbol)+"?interval="+encodeURIComponent(interval),ttl); }
+      getOrderBook:(symbol,limit=20) => getJson(base+"/order-book/"+encodeURIComponent(symbol)+"?limit="+encodeURIComponent(limit),1000)
     },
     binance:{id:"binance",label:"Binance",ready:false,reason:"Connettore non ancora implementato."},
     kraken:{id:"kraken",label:"Kraken",ready:false,reason:"Connettore non ancora implementato."}

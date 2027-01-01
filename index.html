@@ -303,7 +303,7 @@ function renderBookLevels(target,levels){
  $(target).innerHTML=rows.length?rows.map(level=>'<div class="book-level"><span>'+priceFmt(num(level.price))+'</span><span>'+num(level.quantity).toLocaleString('it-IT',{maximumFractionDigits:6})+'</span></div>').join(''):'<div class="muted">Nessun livello disponibile.</div>';
 }
 async function loadOrderBook(){
- if(bookBusy||!bookSelectedSymbol||document.visibilityState!=='visible')return;
+ if(bookBusy||!bookSelectedSymbol||document.visibilityState!=='visible'||Date.now()<feedRetryAt)return;
  bookBusy=true;
  $('bookStatus').textContent='AGGIORNAMENTO';
  try{

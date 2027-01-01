@@ -410,7 +410,8 @@ async function analyzeCandidates(){
         const finishedAt=Date.now();
         frames[tf]=candleSignal(name,json.data,tf);
         requestTimes[tf]={startedAt,finishedAt,cacheOrNetwork:'feed'};
-        if(frameIndex<requiredFrames.length-1) await wait(900);
+        // providers.js already serializes network calls with a 900ms minimum gap.
+        // Do not add a second delay here: that doubled the wait between candle requests.
       }
       const primary=frames[timeframeMinutes];
       if(!primary.error){

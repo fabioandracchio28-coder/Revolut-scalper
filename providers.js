@@ -52,7 +52,7 @@
             rateLimitStreak++;
             successesSinceRateLimit = 0;
             const fallbackMs = Math.min(maxBackoffMs, 60000 * Math.pow(2, Math.min(rateLimitStreak - 1, 4)));
-            const delayMs = Math.min(maxBackoffMs, Math.max(serverDelayMs, fallbackMs));
+            const delayMs = serverDelayMs > 0 ? serverDelayMs : fallbackMs;
             blockedUntil = Math.max(blockedUntil, Date.now() + delayMs);
             diagnostics.rateLimits++;
             diagnostics.currentBackoffSeconds = Math.ceil((blockedUntil - Date.now()) / 1000);

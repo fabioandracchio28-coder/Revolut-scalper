@@ -36,12 +36,12 @@ label{display:block;color:var(--muted);font-size:12px;margin:0 0 5px}input,selec
 
 <section id="scanner" class="page"><h1>Scanner EUR / USD</h1><div class="muted">Ticker pubblici Revolut X · indicatori su timeframe selezionabile</div>
 <div class="card" style="margin-top:14px"><div class="row"><div style="min-width:0"><b id="marketStatus">Connessione in attesa</b><div id="marketFreshness" class="muted" style="font-size:11px;margin-top:3px">Ultimo aggiornamento: in attesa</div></div><button id="refreshMarket" class="secondary">Aggiorna ora</button></div><div class="field" style="margin-top:12px"><label for="quoteCurrency">Valuta di quotazione</label><select id="quoteCurrency"><option value="EUR">Coppie in EUR</option><option value="USD">Coppie in USD</option></select></div><div class="field"><label for="timeframe">Intervallo indicatori</label><select id="timeframe"><option value="1">1 minuto</option><option value="5">5 minuti</option><option value="15">15 minuti</option><option value="30">30 minuti</option><option value="60">1 ora</option><option value="240">4 ore</option><option value="1440">1 giorno</option></select></div><div class="muted" id="marketUpdated" style="margin-top:6px">Nessun dato ancora ricevuto.</div><div class="kv"><span>Volume minimo 24h</span><b id="vVol"></b></div><div class="kv"><span>Spread massimo</span><b id="vSpread"></b></div><div class="kv"><span id="pairCountLabel">Coppie EUR ricevute</span><b id="vCount"></b></div><div class="kv"><span>Analisi tecnica</span><b id="analysisCount">In attesa</b></div><details class="advanced-tests" id="feedDiagnostics"><summary>Diagnostica feed · dettagli su richiesta</summary><div class="card" style="margin-top:8px"><div class="kv"><span>Richieste effettive</span><b id="diagRequests">0</b></div><div class="kv"><span>Risposte riuscite</span><b id="diagSuccesses">0</b></div><div class="kv"><span>Errori totali</span><b id="diagFailures">0</b></div><div class="kv"><span>Errori rate-limit (429)</span><b id="diag429">0</b></div><div class="kv"><span>Ultimo aggiornamento riuscito</span><b id="diagLastSuccess">Nessuno</b></div><div class="kv"><span>Ultimo errore</span><b id="diagLastError">Nessuno</b></div><div class="kv"><span>Tempo medio risposta</span><b id="diagLatency">n/d</b></div><div class="muted" id="diagRecentRequests" style="margin-top:8px;line-height:1.6">Tempi delle ultime richieste: in attesa.</div><div class="muted" style="margin-top:8px">Statistiche raccolte da quando questa pagina è stata aperta. Le risposte servite dalla cache non contano come nuove richieste di rete.</div></div></details></div>
-<div class="card"><div class="row"><h2>Classifica opportunità</h2><span class="pill">Top 3 · punteggio tecnico</span></div><div class="muted" style="margin-bottom:10px">Le coppie sono ordinate in base a trend, pendenza EMA, momentum, RSI e volume. La classifica non è una previsione di rendimento.</div><div id="ranking"><div class="muted">In attesa delle prime analisi.</div></div></div>
+<div class="card"><div class="row"><h2>Classifica opportunità</h2><span class="pill">Top 6 · punteggio tecnico</span></div><div class="muted" style="margin-bottom:10px">Le coppie sono ordinate in base a trend, pendenza EMA, momentum, RSI e volume. La classifica non è una previsione di rendimento.</div><div id="ranking"><div class="muted">In attesa delle prime analisi.</div></div></div>
 <div class="card"><div class="row"><h2>Opportunità analizzate</h2><span class="pill">EMA / RSI / volume</span></div><div id="signals"><div class="muted">In attesa delle prime candele.</div></div></div>
 <div class="card"><div class="row"><h2>Storico opportunità</h2><span class="pill">Osservazione · 5 / 15 / 30 min</span></div><div class="muted" style="margin-bottom:10px">Registra solo setup idonei secondo la logica attuale: dati multi-timeframe validi e sincronizzati, setup 5m e trigger 1m positivi, punteggio tecnico 100/100 e volume sufficiente. Il trend 15m resta contesto e non blocca da solo l’ingresso. Misura il movimento del prezzo, non il profitto netto.</div><div id="opportunityStats" class="kv"><span>Osservazioni registrate</span><b>0</b></div><div id="opportunityHistory"><div class="muted">In attesa di un setup pienamente confermato.</div></div><button class="secondary" id="clearOpportunityHistory" style="margin-top:10px">Azzera storico osservazioni</button></div>
 <div class="card"><div class="row"><h2>Order book Revolut X</h2><span class="pill" id="bookStatus">IN ATTESA</span></div><div class="field" style="margin-top:10px"><label for="bookSymbol">Coppia da monitorare</label><select id="bookSymbol"></select></div><div class="kv"><span>Spread book</span><b id="bookSpread">—</b></div><div class="kv"><span>Squilibrio bid / ask (10 livelli)</span><b id="bookImbalance">—</b></div><div class="muted" id="bookPressure" style="margin-top:7px">Pressione: in attesa di campioni.</div><details class="book-details"><summary>Mostra i 10 livelli BID / ASK</summary><div class="grid" style="margin:10px 0"><div><b style="color:var(--green)">ACQUISTI · BID</b><div id="bookBids" class="book-levels"><div class="muted">In attesa dei dati.</div></div></div><div><b style="color:var(--amber)">VENDITE · ASK</b><div id="bookAsks" class="book-levels"><div class="muted">In attesa dei dati.</div></div></div></div></details><div class="muted" id="bookUpdated">Il book è informativo e non genera da solo segnali d'ingresso.</div><button class="secondary" id="refreshBook" style="margin-top:10px">Aggiorna book</button></div>
 <div class="card"><h2>Mercato filtrato</h2><div id="coinList"><div class="muted">Premi Aggiorna per leggere il mercato.</div></div></div>
-<div class="note">I ticker si aggiornano ogni 20 secondi quando la pagina è aperta. L'analisi delle candele viene eseguita in sequenza, rispettando almeno 1 secondo tra le richieste. EMA/RSI e volume sono indicatori tecnici, non garanzie di risultato. Nessun ordine viene inviato.</div></section>
+<div class="note">I ticker si aggiornano ogni 30 secondi quando la pagina è aperta. L'analisi delle candele viene eseguita in sequenza, rispettando almeno 1 secondo tra le richieste. EMA/RSI e volume sono indicatori tecnici, non garanzie di risultato. Nessun ordine viene inviato.</div></section>
 
 <section id="trading" class="page"><h1>Operazione</h1><div class="muted">Controlli essenziali · gestione paper</div>
 <div class="card trade-panel" style="margin-top:14px"><div class="row"><b>Gestione posizione</b><span class="pill">PAPER</span></div><div id="tradeSummary" class="muted" style="margin-top:8px">Nessuna posizione aperta. Scegli un’opportunità dallo scanner per iniziare una simulazione.</div><div class="muted" style="margin-top:10px">Ingresso sempre con conferma. Nessun ordine reale viene inviato.</div></div>
@@ -108,7 +108,7 @@ function updateOpportunityJournal(tickers){
 }
 const defaults={capital:500,amount:50,daily:10,maxOpen:1,volume:100000,spread:.15,coinCount:10,emaFast:9,emaSlow:20,rsiPeriod:14,rsiMin:50,rsiMax:68,volumeFactor:1.2,sl:.5,tp:.8,trailStart:.3,trailDistance:.3,fee:.09};
 let saved={};try{saved=JSON.parse(localStorage.getItem('rs-config')||'{}')||{}}catch(e){}
-let cfg={...defaults,...saved}, quoteCurrency=localStorage.getItem('rs-quote-currency')||'EUR', timeframeMinutes=Number(localStorage.getItem('rs-timeframe')||5), marketRows=[], marketUpdatedAt=null, marketBusy=false, feedRetryAt=0, feedRetryTimer=null, feedCountdownTimer=null, analysisBusy=false, analysisRows=[], lastCandleAnalysis=0;
+let cfg={...defaults,...saved}, quoteCurrency=localStorage.getItem('rs-quote-currency')||'EUR', timeframeMinutes=Number(localStorage.getItem('rs-timeframe')||5), marketRows=[], marketUpdatedAt=null, marketBusy=false, feedRetryAt=0, feedRetryTimer=null, feedCountdownTimer=null, analysisBusy=false, analysisRows=[], lastCandleAnalysis=0, analysisCursorSymbol=null, analysisBatchSize=4;
 const provider=()=>window.RSProviders.active();
 const $=id=>document.getElementById(id), eur=n=>Number(n).toLocaleString('it-IT',{maximumFractionDigits:2})+' €', priceFmt=n=>{const v=Number(n);if(!Number.isFinite(v))return 'n/d';const d=v>=100?2:v>=1?4:v>=0.01?6:v>=0.0001?8:10;return v.toLocaleString('it-IT',{minimumFractionDigits:Math.min(2,d),maximumFractionDigits:d})+(quoteCurrency==='USD'?' USD':' EUR')};
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0};
@@ -198,7 +198,7 @@ function candleSignal(symbol, candles, intervalMinutes=timeframeMinutes){
 function operationalState(x){if(x.stale||!x.lastAnalyzedAt||Date.now()-x.lastAnalyzedAt>90000)return {label:'ATTESA · ANALISI SCADUTA',tone:'warn',entryEligible:false};const book=bookPressureFor(x.symbol);if(book.key==='SELL')return {label:'ATTESA · PRESSIONE VENDITE PERSISTENTE',tone:'bad',entryEligible:false};if(x.dataQuality!=='COERENTE')return {label:'NON VALUTABILE · QUALITÀ DATI',tone:'warn',entryEligible:false};if(!x.volumeOk)return {label:'ATTESA · VOLUME INSUFFICIENTE',tone:'warn',entryEligible:false};if(!x.multi||!x.multi.alignment)return {label:'DATI MULTI-TF INSUFFICIENTI',tone:'warn',entryEligible:false};if(x.score===100&&x.multi.entryEligible&&!x.multi.trendUp)return {label:'SETUP RAPIDO · 15m CONTRO-TREND',tone:'warn',entryEligible:true};if(x.score===100&&x.multi.entryEligible)return {label:'SETUP OPERATIVO · DA VALUTARE',tone:'good',entryEligible:true};if(!x.multi.setupUp)return {label:'ATTESA · SETUP 5m NON CONFERMATO',tone:'bad',entryEligible:false};if(!x.multi.timingUp)return {label:'ATTESA · TRIGGER 1m NON CONFERMATO',tone:'bad',entryEligible:false};return {label:'SETUP PARZIALE · DA OSSERVARE',tone:'warn',entryEligible:false};}
 function renderRankings(){
   const ranked=analysisRows.filter(x=>!x.error&&Number.isFinite(x.score)).slice().sort((a,b)=>Number(operationalState(b).entryEligible)-Number(operationalState(a).entryEligible)||Number(operationalState(b).tone==='warn')-Number(operationalState(a).tone==='warn')||b.score-a.score||b.momentumPct-a.momentumPct);
-  const top=ranked.slice(0,3);
+  const top=ranked.slice(0,6);
   const radar=marketRows.filter(qualifies).filter(t=>!['USDC','USDT','EURC','DAI','FDUSD','TUSD','PYUSD'].includes(String(t.symbol||'').split('/')[0])).slice().sort((a,b)=>((a.symbol==='BTC/EUR'||a.symbol==='BTC/USD')?-1:((b.symbol==='BTC/EUR'||b.symbol==='BTC/USD')?1:Math.abs(changePct(b)??0)-Math.abs(changePct(a)??0)||num(b.quote_volume_24h)-num(a.quote_volume_24h)))).slice(0,6);
   const radarHtml=radar.length?'<div class="signal"><b>Monitoraggio rapido · 6 coppie</b><div class="muted">Queste coppie restano visibili subito grazie ai ticker. L’analisi tecnica viene completata progressivamente, senza nascondere le altre.</div>'+radar.map((t,i)=>{const a=analysisRows.find(x=>x.symbol===t.symbol),status=!a?(t.symbol==='BTC/EUR'||t.symbol==='BTC/USD'?'Analisi BTC prioritaria in attesa':'Solo ticker · analisi tecnica sospesa'):a.error?'Dati insufficienti':a.stale?'Ultima analisi non aggiornata':a.multi?.entryEligible&&a.score===100?'Setup 5m + trigger 1m OK':a.multi?.alignment?'Analizzata · setup non completo':'Analisi multi-timeframe da completare';const tone=!a||a.error||a.stale?'warn':a.multi?.entryEligible&&a.score===100?'good':'muted';return '<div class="signal-meta" style="margin-top:10px"><b>'+(i+1)+'. '+safe(t.symbol)+'</b> · '+priceFmt(t.last_price||t.mid)+' · 24h '+pct(changePct(t))+'<br>Spread '+(spreadOf(t)===null?'n/d':spreadOf(t).toFixed(3)+'%')+' · Volume 24h '+priceFmt(t.quote_volume_24h)+'<br><span class="tag '+tone+'">'+status+'</span>'+(a&&!a.error?' · Indicatori '+a.score+'/100':'')+'</div>';}).join('')+'</div>':'<div class="muted">Radar in attesa dei ticker.</div>';
   const missing=x=>[
@@ -405,44 +405,56 @@ async function loadMarket(){
   finally{marketBusy=false}
 }
 async function analyzeCandidates(){
-  if(analysisBusy||!marketRows.length||Date.now()<feedRetryAt)return;analysisBusy=true;$('analysisCount').textContent='Analisi multi-timeframe in corso…';
+  if(analysisBusy||!marketRows.length||Date.now()<feedRetryAt)return;
+  analysisBusy=true;
+  $('analysisCount').textContent='Analisi multi-timeframe in corso…';
   const stableBases=new Set(['USDC','USDT','EURC','DAI','FDUSD','TUSD','PYUSD']);
-  const eligibleCandidates=marketRows.filter(qualifies).filter(t=>!stableBases.has(String(t.symbol||'').split('/')[0]));
-  // Prioritize the five liquid radar candidates, then rotate one pair per cycle to limit candle API calls.
-  const rankedCandidates=eligibleCandidates.slice().sort((a,b)=>Math.abs(changePct(b)??0)-Math.abs(changePct(a)??0)||num(b.quote_volume_24h)-num(a.quote_volume_24h));
-  const preferredQuote=quoteCurrency==='USD'?'BTC/USD':'BTC/EUR';
-  const priorityBtc=rankedCandidates.find(t=>t.symbol===preferredQuote)||rankedCandidates.find(t=>t.symbol==='BTC/EUR'||t.symbol==='BTC/USD');
-  const radarCandidates=priorityBtc?[priorityBtc]:[];
-  // Stabilize the scanner on BTC first. Altcoins remain visible as tickers only until BTC analysis is reliable.
-  const candidates=radarCandidates,results=[];
-  analysisRows=analysisRows.filter(x=>x.symbol===preferredQuote||x.symbol==='BTC/EUR'||x.symbol==='BTC/USD');
-  for(let i=0;i<candidates.length;i++){
-    const symbol=String(candidates[i].symbol||'').replace('/','-'),name=candidates[i].symbol,analysisStartedAt=Date.now();
+  const rankedCandidates=marketRows
+    .filter(qualifies)
+    .filter(t=>!stableBases.has(String(t.symbol||'').split('/')[0]))
+    .slice()
+    .sort((a,b)=>Math.abs(changePct(b)??0)-Math.abs(changePct(a)??0)||num(b.quote_volume_24h)-num(a.quote_volume_24h));
+  if(!rankedCandidates.length){
+    analysisRows=[];
+    $('analysisCount').textContent='Nessuna coppia supera i filtri di volume e spread';
+    renderSignals();
+    analysisBusy=false;
+    lastCandleAnalysis=Date.now();
+    return;
+  }
+  // Round-robin: ogni pass analizza fino a quattro coppie, evitando che le prime
+  // della classifica monopolizzino le richieste. La copertura completa avviene
+  // progressivamente e resta misurabile; non si promette una latenza prefissata.
+  let startIndex=0;
+  if(analysisCursorSymbol){
+    const previousIndex=rankedCandidates.findIndex(t=>t.symbol===analysisCursorSymbol);
+    if(previousIndex>=0)startIndex=(previousIndex+1)%rankedCandidates.length;
+  }
+  const batch=[];
+  const batchSize=Math.min(analysisBatchSize,rankedCandidates.length);
+  for(let i=0;i<batchSize;i++)batch.push(rankedCandidates[(startIndex+i)%rankedCandidates.length]);
+  const results=[],batchStartedAt=Date.now();
+  for(let i=0;i<batch.length;i++){
+    const symbol=String(batch[i].symbol||'').replace('/','-'),name=batch[i].symbol,analysisStartedAt=Date.now();
+    analysisCursorSymbol=name;
     try{
-      const frames={};
-      const requestTimes={};
-      // Acquire the 15m context, 5m setup and 1m trigger sequentially.
-      // The provider cache keeps the slower 15m candles reusable between scans.
-      // Never parallelize these calls: Revolut's public feed can return HTTP 429.
+      const frames={},requestTimes={};
       const requiredFrames=[...new Set([15,5,1,Number(timeframeMinutes)||5])];
-      for(let frameIndex=0;frameIndex<requiredFrames.length;frameIndex++){
-        const tf=requiredFrames[frameIndex];
+      for(const tf of requiredFrames){
         const startedAt=Date.now();
         const json=await provider().getCandles(symbol,tf);
         const finishedAt=Date.now();
         frames[tf]=candleSignal(name,json.data,tf);
         requestTimes[tf]={startedAt,finishedAt,cacheOrNetwork:'feed'};
-        // providers.js already serializes network calls with a 900ms minimum gap.
-        // Do not add a second delay here: that doubled the wait between candle requests.
       }
       const primary=frames[timeframeMinutes];
+      if(!primary)throw new Error('Timeframe principale non acquis');
       if(!primary.error){
         const slow=frames[15]||null,setup=frames[5],timing=frames[1];
         const valid=x=>x&&!x.error&&x.dataQuality==='COERENTE';
         const trendUp=valid(slow)&&slow.trend&&slow.slope;
         const setupUp=valid(setup)&&setup.trend&&setup.momentum;
         const timingUp=valid(timing)&&timing.momentum&&timing.slope;
-        // The fast entry decision uses 5m setup + 1m trigger; 15m remains optional context.
         const validFrames=valid(setup)&&valid(timing);
         const acquisitionTimes=Object.values(requestTimes).flatMap(t=>[t.startedAt,t.finishedAt]);
         const acquisitionSkewMs=acquisitionTimes.length?Math.max(...acquisitionTimes)-Math.min(...acquisitionTimes):Infinity;
@@ -455,10 +467,28 @@ async function analyzeCandidates(){
         primary.multiLabel=!validFrames?'DATI 5m/1m INSUFFICIENTI':!syncOk?'DATI NON SINCRONIZZATI / TROPPO VECCHI':entryEligible?'SETUP 5m + TRIGGER 1m · 15m SOLO CONTESTO':setupUp?'SETUP 5m OK · ATTESA TRIGGER 1m':'SETUP O TRIGGER NON CONFERMATO';
       }
       results.push(primary);
-    }catch(e){const message=e.message||'errore';const previous=analysisRows.find(x=>x.symbol===name&&!x.error);results.push(previous?{...previous,stale:true,staleReason:message}: {symbol:name,error:'Analisi multi-timeframe non riuscita ('+message+')'});const match=message.match(/nuovo tentativo tra\s+(\d+)\s*s/i);if(match){scheduleFeedRetry(message);break;}}
-    if(i<candidates.length-1)await wait(1100);
+    }catch(e){
+      const message=e.message||'errore';
+      const previous=analysisRows.find(x=>x.symbol===name&&!x.error);
+      results.push(previous?{...previous,stale:true,staleReason:message}:{symbol:name,error:'Analisi multi-timeframe non riuscita ('+message+')'});
+      const match=message.match(/nuovo tentativo tra\s+(\d+)\s*s/i);
+      if(match){scheduleFeedRetry(message);break;}
+    }
   }
-  const merged=new Map(analysisRows.map(x=>[x.symbol,x]));for(const item of results){const prior=merged.get(item.symbol);if(item.error&&prior&&!prior.error){merged.set(item.symbol,{...prior,stale:true,staleReason:item.error});}else{merged.set(item.symbol,{...item,stale:!!item.stale,lastAnalyzedAt:item.error?prior?.lastAnalyzedAt:Date.now()});}}analysisRows=Array.from(merged.values()).filter(x=>!x.error||x.stale).sort((a,b)=>Number(!!a.stale)-Number(!!b.stale));registerQualifiedOpportunities(results.filter(x=>!x.error&&!x.stale));lastCandleAnalysis=Date.now();renderSignals();analysisBusy=false;
+  const merged=new Map(analysisRows.map(x=>[x.symbol,x]));
+  for(const item of results){
+    const prior=merged.get(item.symbol);
+    if(item.error&&prior&&!prior.error)merged.set(item.symbol,{...prior,stale:true,staleReason:item.error});
+    else merged.set(item.symbol,{...item,stale:!!item.stale,lastAnalyzedAt:item.error?prior?.lastAnalyzedAt:Date.now()});
+  }
+  analysisRows=Array.from(merged.values()).filter(x=>!x.error||x.stale).sort((a,b)=>Number(!!a.stale)-Number(!!b.stale));
+  registerQualifiedOpportunities(results.filter(x=>!x.error&&!x.stale));
+  const batchDurationMs=Date.now()-batchStartedAt;
+  const analyzed=analysisRows.filter(x=>!x.error&&!x.stale).length;
+  $('analysisCount').textContent=`${analyzed} analizzate · lotto ${results.length}/${rankedCandidates.length} · ${(batchDurationMs/1000).toFixed(1)} s`;
+  renderSignals();
+  analysisBusy=false;
+  lastCandleAnalysis=Date.now();
 }
 async function refreshAll(){if(Date.now()<feedRetryAt)return;await loadMarket();if(Date.now()>=feedRetryAt&&marketRows.length)await analyzeCandidates()}
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page));document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));

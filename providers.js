@@ -135,25 +135,78 @@
   };
   const binanceQuote = () => localStorage.getItem("rs-quote-currency") || "EUR";
   const binanceSymbol = symbol => String(symbol||"").replace(/[^A-Z0-9]/g,"");
+  // One public WebSocket connection carries the all-market ticker stream and
+  // dynamically subscribed kline streams. REST remains the history bootstrap/fallback.
+  const binanceWs = {socket:null,state:"DISCONNECTED",desired:new Set(["!ticker@arr"]),subscribed:new Set(),nextId:1,retryMs:1000,retryTimer:null,lastMessageAt:0,lastTickerAt:0,tickerRows:[],messages:0,reconnects:0,errors:0,candles:new Map()};
+  const wsKey=(symbol,tf)=>binanceSymbol(symbol).toLowerCase()+"@kline_"+tf+"m";
+  const wsRecord=(source,status="OK")=>recordBinance({url:"wss://stream.binance.com:9443/ws",source,latencyMs:0,status});
+  const applyWsKline=k=>{
+    if(!k)return;const tf=Number(String(k.i||"").replace("m",""));if(![1,5,15].includes(tf))return;
+    const symbol=String(k.s||"");if(!symbol.endsWith("EUR"))return;
+    const key=symbol+"@"+tf,old=binanceWs.candles.get(key),row={start:Number(k.t),open:Number(k.o),high:Number(k.h),low:Number(k.l),close:Number(k.c),volume:Number(k.v)};
+    const rows=old?.rows?old.rows.slice():[];
+    const index=rows.findIndex(x=>x.start===row.start);if(index>=0)rows[index]=row;else rows.push(row);
+    rows.sort((a,b)=>a.start-b.start);while(rows.length>120)rows.shift();
+    binanceWs.candles.set(key,{rows,lastAt:Date.now(),closed:!!k.x});
+  };
+  const handleWsMessage=raw=>{
+    let msg;try{msg=JSON.parse(raw)}catch{return;}
+    if(msg.result===null&&msg.id!==undefined)return;
+    const payload=msg.data??msg;
+    if(Array.isArray(payload)){
+      const quote=payload.filter(t=>String(t.s||"").endsWith("EUR")&&Number(t.c)>0&&Number(t.b)>0&&Number(t.a)>0).map(t=>({symbol:t.s.slice(0,-3)+"/EUR",last_price:Number(t.c),bid:Number(t.b),ask:Number(t.a),mid:(Number(t.b)+Number(t.a))/2,quote_volume_24h:Number(t.q),price_change_24h:Number(t.p)}));
+      if(quote.length){binanceWs.tickerRows=quote;binanceWs.lastTickerAt=Date.now();}
+    }else if(payload.e==="kline"&&payload.k)applyWsKline(payload.k);
+    binanceWs.lastMessageAt=Date.now();binanceWs.messages++;
+  };
+  const sendWsSubscribe=()=>{
+    if(binanceWs.socket?.readyState!==WebSocket.OPEN)return;
+    const wanted=[...binanceWs.desired].filter(x=>!binanceWs.subscribed.has(x));
+    if(!wanted.length)return;
+    binanceWs.socket.send(JSON.stringify({method:"SUBSCRIBE",params:wanted,id:binanceWs.nextId++}));
+    wanted.forEach(x=>binanceWs.subscribed.add(x));
+  };
+  const connectBinanceWs=()=>{
+    if(binanceWs.retryTimer)clearTimeout(binanceWs.retryTimer);
+    if(binanceWs.socket&&(binanceWs.socket.readyState===WebSocket.OPEN||binanceWs.socket.readyState===WebSocket.CONNECTING))return;
+    binanceWs.state="CONNECTING";
+    try{
+      const socket=new WebSocket("wss://stream.binance.com:9443/ws");binanceWs.socket=socket;
+      socket.onopen=()=>{binanceWs.state="CONNECTED";binanceWs.retryMs=1000;binanceWs.subscribed.clear();sendWsSubscribe();wsRecord("websocket connesso");};
+      socket.onmessage=event=>handleWsMessage(event.data);
+      socket.onerror=()=>{binanceWs.errors++;binanceWs.state="ERROR";};
+      socket.onclose=()=>{binanceWs.state="DISCONNECTED";binanceWs.subscribed.clear();binanceWs.reconnects++;const delay=binanceWs.retryMs;binanceWs.retryMs=Math.min(30000,binanceWs.retryMs*2);binanceWs.retryTimer=setTimeout(connectBinanceWs,delay);};
+    }catch(error){binanceWs.errors++;binanceWs.state="ERROR";binanceWs.retryTimer=setTimeout(connectBinanceWs,binanceWs.retryMs);binanceWs.retryMs=Math.min(30000,binanceWs.retryMs*2);}
+  };
+  const subscribeBinanceKline=(symbol,tf)=>{
+    const stream=wsKey(symbol,tf);if(!binanceWs.desired.has(stream)){binanceWs.desired.add(stream);sendWsSubscribe();}
+    connectBinanceWs();
+  };
+  connectBinanceWs();
   const binanceAdapter = {
     id:"binance",label:"Binance Spot · dati pubblici",ready:true,
     getTickers:async()=>{
       const quote=binanceQuote();if(quote!=="EUR")throw new Error("Il pilot Binance supporta per ora le coppie EUR. Seleziona EUR come valuta.");
+      if(binanceWs.tickerRows.length&&Date.now()-binanceWs.lastTickerAt<15000){binanceDiagnostics.cacheHits++;recordBinance({url:"wss://stream.binance.com:9443/ws/!ticker@arr",source:"websocket ticker",latencyMs:0,status:"OK"});return {data:binanceWs.tickerRows};}
       const rows=await binanceJson("/api/v3/ticker/24hr",20000);
       if(!Array.isArray(rows))throw new Error("Formato ticker Binance non riconosciuto.");
       return {data:rows.filter(t=>String(t.symbol||"").endsWith("EUR")&&Number(t.lastPrice)>0&&Number(t.bidPrice)>0&&Number(t.askPrice)>0).map(t=>({symbol:t.symbol.slice(0,-3)+"/EUR",last_price:Number(t.lastPrice),bid:Number(t.bidPrice),ask:Number(t.askPrice),mid:(Number(t.bidPrice)+Number(t.askPrice))/2,quote_volume_24h:Number(t.quoteVolume),price_change_24h:Number(t.priceChange)}))};
     },
     getCandles:async(symbol,interval=5)=>{
-      const tf=Number(interval)||5,ttl=tf<=1?10000:tf<=5?20000:tf<=15?60000:30000;
-      const rows=await binanceJson("/api/v3/klines?"+new URLSearchParams({symbol:binanceSymbol(symbol),interval:tf+"m",limit:"100"}).toString(),ttl);
+      const tf=Number(interval)||5,ttl=tf<=1?10000:tf<=5?20000:tf<=15?60000:30000,rawSymbol=binanceSymbol(symbol),key=rawSymbol+"@"+tf;
+      const live=binanceWs.candles.get(key);
+      if(live?.rows?.length&&Date.now()-live.lastAt<15000){recordBinance({url:"wss://stream.binance.com:9443/ws/"+wsKey(symbol,tf),source:"websocket candele",latencyMs:0,status:"OK"});return {data:live.rows};}
+      const rows=await binanceJson("/api/v3/klines?"+new URLSearchParams({symbol:rawSymbol,interval:tf+"m",limit:"100"}).toString(),ttl);
       if(!Array.isArray(rows))throw new Error("Formato candele Binance non riconosciuto.");
-      return {data:rows.map(k=>({start:Number(k[0]),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),volume:Number(k[5])}))};
+      const data=rows.map(k=>({start:Number(k[0]),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),volume:Number(k[5])}));
+      binanceWs.candles.set(key,{rows:data,lastAt:Date.now(),closed:true});subscribeBinanceKline(symbol,tf);
+      return {data};
     },
     getOrderBook:async(symbol,limit=20)=>{
       const book=await binanceJson("/api/v3/depth?"+new URLSearchParams({symbol:binanceSymbol(symbol),limit:String(limit)}).toString(),5000);
       return {data:{bids:(book.bids||[]).map(x=>({price:Number(x[0]),quantity:Number(x[1])})),asks:(book.asks||[]).map(x=>({price:Number(x[0]),quantity:Number(x[1])}))}};
     },
-    diagnostics:()=>({...binanceDiagnostics,averageLatencyMs:binanceDiagnostics.latencySamples?Math.round(binanceDiagnostics.totalLatencyMs/binanceDiagnostics.latencySamples):null,blockedForSeconds:Math.max(0,Math.ceil((binanceBlockedUntil-Date.now())/1000))})
+    diagnostics:()=>({...binanceDiagnostics,averageLatencyMs:binanceDiagnostics.latencySamples?Math.round(binanceDiagnostics.totalLatencyMs/binanceDiagnostics.latencySamples):null,blockedForSeconds:Math.max(0,Math.ceil((binanceBlockedUntil-Date.now())/1000)),websocket:{state:binanceWs.state,messages:binanceWs.messages,reconnects:binanceWs.reconnects,errors:binanceWs.errors,lastMessageAt:binanceWs.lastMessageAt,lastTickerAt:binanceWs.lastTickerAt,subscriptions:binanceWs.desired.size}})
   };
   const adapters = {
     revolut: {

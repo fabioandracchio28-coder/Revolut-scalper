@@ -147,7 +147,7 @@
     const rows=old?.rows?old.rows.slice():[];
     const index=rows.findIndex(x=>x.start===row.start);if(index>=0)rows[index]=row;else rows.push(row);
     rows.sort((a,b)=>a.start-b.start);while(rows.length>120)rows.shift();
-    binanceWs.candles.set(key,{rows,lastAt:Date.now(),closed:!!k.x});binanceWs.klineMessages++;binanceWs.klineByInterval[tf]=(binanceWs.klineByInterval[tf]||0)+1;
+    binanceWs.candles.set(key,{rows,lastAt:Date.now(),closed:!!k.x,historyReady:!!old?.historyReady});binanceWs.klineMessages++;binanceWs.klineByInterval[tf]=(binanceWs.klineByInterval[tf]||0)+1;
   };
   const handleWsMessage=raw=>{
     let msg;try{msg=JSON.parse(raw)}catch{return;}

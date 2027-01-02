@@ -92,12 +92,13 @@
         if(old?.value) cache.set(url,{time:old.time,value:old.value});
         else cache.delete(url);
       }
-      // A 429 must stop new network traffic, but a very recent cached 5m
-      // candle set can still be used. candleSignal independently rejects
-      // candles that are too old or fail data-quality checks.
-      const isFiveMinuteCandle = /\/candles\/[^?]+\?interval=5(?:&|$)/.test(url);
+      // A 429 must stop new network traffic. Reuse only bounded, previously
+      // successful candle data: 5m for up to 5 minutes, 15m context for up to
+      // 10 minutes. candleSignal still enforces candle freshness and integrity.
+      const candleMatch = url.match(/\/candles\/[^?]+\?interval=(5|15)(?:&|$)/);
+      const fallbackLimitMs = candleMatch ? (candleMatch[1]==="5" ? 300000 : 600000) : 0;
       const cacheAgeMs = old?.value ? Date.now()-old.time : Infinity;
-      if(e?.responseStatus===429 && isFiveMinuteCandle && old?.value && cacheAgeMs<=300000) {
+      if(e?.responseStatus===429 && fallbackLimitMs>0 && old?.value && cacheAgeMs<=fallbackLimitMs) {
         recordRequest({url,source:"cache di riserva dopo HTTP 429",latencyMs:0,status:"STALE-FALLBACK",cacheAgeMs});
         return old.value;
       }

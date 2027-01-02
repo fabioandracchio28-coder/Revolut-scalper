@@ -3,9 +3,12 @@
   const base = "https://revolut-scalper-feed.fabio-andracchio28.workers.dev";
   const cache = new Map();
   let blockedUntil = 0;
+  let rateLimitStreak = 0;
+  let successesSinceRateLimit = 0;
+  const maxBackoffMs = 15 * 60 * 1000;
   let requestQueue = Promise.resolve();
   let lastNetworkRequestAt = 0;
-  const diagnostics = {requests:0,successes:0,failures:0,rateLimits:0,cacheHits:0,lastSuccessAt:0,lastErrorAt:0,lastError:"",lastLatencyMs:null,totalLatencyMs:0,latencySamples:0,recentRequests:[]};
+  const diagnostics = {requests:0,successes:0,failures:0,rateLimits:0,cacheHits:0,lastSuccessAt:0,lastErrorAt:0,lastError:"",lastLatencyMs:null,totalLatencyMs:0,latencySamples:0,currentBackoffSeconds:0,recentRequests:[]};
   const recordRequest = item => { diagnostics.recentRequests.unshift({...item,at:Date.now()}); diagnostics.recentRequests=diagnostics.recentRequests.slice(0,12); };
   const queueNetworkRequest = task => {
     const run = requestQueue.then(async () => {
@@ -36,10 +39,23 @@
         const response = await fetch(url, {cache:"no-store",headers:{Accept:"application/json"}});
         if (!response.ok) {
           if (response.status === 429) {
-            const raw = Number(response.headers.get("Retry-After"));
-            // Respect the server hint; use a conservative fallback when absent.
-            blockedUntil = Date.now() + (Number.isFinite(raw)&&raw>0 ? (raw>1000?raw:raw*1000) : 60000);
+            const retryAfter = response.headers.get("Retry-After");
+            let serverDelayMs = 0;
+            if (retryAfter) {
+              const seconds = Number(retryAfter);
+              if (Number.isFinite(seconds) && seconds > 0) serverDelayMs = seconds * 1000;
+              else {
+                const retryDate = Date.parse(retryAfter);
+                if (Number.isFinite(retryDate)) serverDelayMs = Math.max(0, retryDate - Date.now());
+              }
+            }
+            rateLimitStreak++;
+            successesSinceRateLimit = 0;
+            const fallbackMs = Math.min(maxBackoffMs, 60000 * Math.pow(2, Math.min(rateLimitStreak - 1, 4)));
+            const delayMs = Math.min(maxBackoffMs, Math.max(serverDelayMs, fallbackMs));
+            blockedUntil = Math.max(blockedUntil, Date.now() + delayMs);
             diagnostics.rateLimits++;
+            diagnostics.currentBackoffSeconds = Math.ceil((blockedUntil - Date.now()) / 1000);
           }
           throw new Error(response.status===429 ? "Pausa anti-rate-limit: nuovo tentativo tra "+Math.max(1,Math.ceil((blockedUntil-Date.now())/1000))+" s. (HTTP 429)" : "Risposta API HTTP "+response.status);
         }
@@ -47,6 +63,7 @@
         const latency = Date.now()-startedAt;
         recordRequest({url,source:"rete",latencyMs:latency,status:"OK"});
         diagnostics.successes++;
+        if (rateLimitStreak > 0 && ++successesSinceRateLimit >= 6) { rateLimitStreak = 0; successesSinceRateLimit = 0; diagnostics.currentBackoffSeconds = 0; }
         diagnostics.lastSuccessAt = Date.now();
         diagnostics.lastLatencyMs = latency;
         diagnostics.totalLatencyMs += latency;

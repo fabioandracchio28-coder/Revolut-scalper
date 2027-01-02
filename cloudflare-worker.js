@@ -7,6 +7,7 @@ export default {
       "Access-Control-Allow-Origin": corsOrigin,
       "Access-Control-Allow-Methods": "GET, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Expose-Headers": "Retry-After, X-Feed-Cache",
       "Access-Control-Max-Age": "86400",
       "Vary": "Origin"
     };
@@ -51,7 +52,10 @@ export default {
         const cacheResponse = new Response(body,{status:200,headers:{"Content-Type":upstream.headers.get("Content-Type")||"application/json; charset=utf-8","Cache-Control":"public, max-age="+cacheSeconds}});
         await cache.put(cacheKey,cacheResponse);
       }
-      return new Response(body,{status:upstream.status,headers:{...headers,"Content-Type":upstream.headers.get("Content-Type")||"application/json; charset=utf-8","Cache-Control":"no-store","X-Feed-Cache":"MISS"}});
+      const responseHeaders = {...headers,"Content-Type":upstream.headers.get("Content-Type")||"application/json; charset=utf-8","Cache-Control":"no-store","X-Feed-Cache":"MISS"};
+      const retryAfter = upstream.headers.get("Retry-After");
+      if (upstream.status === 429 && retryAfter) responseHeaders["Retry-After"] = retryAfter;
+      return new Response(body,{status:upstream.status,headers:responseHeaders});
     } catch (error) {
       return new Response(JSON.stringify({error:"upstream_fetch_failed"}),{status:502,headers:{...headers,"Content-Type":"application/json"}});
     }

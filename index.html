@@ -345,7 +345,9 @@ function renderFeedDiagnostics(){
   $('diagFailures').textContent=String(d.failures);
   $('diag429').textContent=String(d.rateLimits);
   $('diagLastSuccess').textContent=d.lastSuccessAt?new Date(d.lastSuccessAt).toLocaleTimeString('it-IT'):'Nessuno';
-  const retrySeconds=Math.max(0,Number(d.blockedForSeconds)||0);\n  const errorText=d.lastErrorAt?new Date(d.lastErrorAt).toLocaleTimeString('it-IT')+' · '+d.lastError:'Nessuno';\n  $('diagLastError').textContent=retrySeconds>0?new Date(d.lastErrorAt||Date.now()).toLocaleTimeString('it-IT')+' · HTTP 429 · nuovo tentativo tra '+retrySeconds+' s.':errorText;
+  const retrySeconds=Math.max(0,Number(d.blockedForSeconds)||0);
+  const errorText=d.lastErrorAt?new Date(d.lastErrorAt).toLocaleTimeString('it-IT')+' · '+d.lastError:'Nessuno';
+  $('diagLastError').textContent=retrySeconds>0?new Date(d.lastErrorAt||Date.now()).toLocaleTimeString('it-IT')+' · HTTP 429 · nuovo tentativo tra '+retrySeconds+' s.':errorText;
   $('diagLatency').textContent=d.averageLatencyMs===null?'n/d':d.averageLatencyMs+' ms';
   const recent=(d.recentRequests||[]).filter(r=>/\/candles\//.test(r.url)).slice(0,6);
   $('diagRecentRequests').innerHTML='Ultime richieste candele (rete / cache): '+(recent.length?recent.map(r=>{const match=r.url.match(/interval=(\d+)/);const tf=match?match[1]+'m':'candela';return '<br>'+tf+' · '+r.source+' · '+r.latencyMs+' ms'+(r.status?' · '+r.status:'')}).join(''):'in attesa');

@@ -481,7 +481,8 @@ async function analyzeCandidates(){
     if(item.error&&prior&&!prior.error)merged.set(item.symbol,{...prior,stale:true,staleReason:item.error});
     else merged.set(item.symbol,{...item,stale:!!item.stale,lastAnalyzedAt:item.error?prior?.lastAnalyzedAt:Date.now()});
   }
-  analysisRows=Array.from(merged.values()).filter(x=>!x.error||x.stale).sort((a,b)=>Number(!!a.stale)-Number(!!b.stale));
+  const eligibleSymbols=new Set(rankedCandidates.map(t=>t.symbol));
+  analysisRows=Array.from(merged.values()).filter(x=>eligibleSymbols.has(x.symbol)&&(!x.error||x.stale)).sort((a,b)=>Number(!!a.stale)-Number(!!b.stale));
   registerQualifiedOpportunities(results.filter(x=>!x.error&&!x.stale));
   const batchDurationMs=Date.now()-batchStartedAt;
   const analyzed=analysisRows.filter(x=>!x.error&&!x.stale).length;

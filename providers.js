@@ -113,12 +113,12 @@
   const binanceJson = async (path, ttlMs) => {
     const url=binanceBase+path, now=Date.now(), old=binanceCache.get(url);
     if(old?.pending){binanceDiagnostics.cacheHits++;recordBinance({url,source:"richiesta condivisa",latencyMs:0});return old.pending;}
-    if(old?.value&&now-old.time<ttlMs){binanceDiagnostics.cacheHits++;recordBinance({url,source:"cache",latencyMs:0});return old.value;}
+    if(old?.value&&now-old.time<ttlMs){binanceDiagnostics.cacheHits++;if(/\/api\/v3\/klines/.test(url))binanceWs.restCacheReads++;recordBinance({url,source:"cache",latencyMs:0});return old.value;}
     if(now<binanceBlockedUntil)throw new Error("Binance in pausa anti-rate-limit: nuovo tentativo tra "+Math.ceil((binanceBlockedUntil-now)/1000)+" s.");
     const pending=binanceQueue.then(async()=>{
       const waitMs=Math.max(0,100-(Date.now()-binanceLastRequestAt));if(waitMs)await new Promise(resolve=>setTimeout(resolve,waitMs));
       if(Date.now()<binanceBlockedUntil)throw new Error("Binance in pausa anti-rate-limit: nuovo tentativo tra "+Math.ceil((binanceBlockedUntil-Date.now())/1000)+" s.");
-      binanceLastRequestAt=Date.now();const started=Date.now();binanceDiagnostics.requests++;
+      binanceLastRequestAt=Date.now();const started=Date.now();binanceDiagnostics.requests++;if(/\/api\/v3\/klines/.test(url))binanceWs.restNetworkFetches++;
       try{
         const response=await fetch(url,{cache:"no-store",headers:{Accept:"application/json"}});
         if(!response.ok){
@@ -137,7 +137,7 @@
   const binanceSymbol = symbol => String(symbol||"").replace(/[^A-Z0-9]/g,"");
   // One public WebSocket connection carries the all-market ticker stream and
   // dynamically subscribed kline streams. REST remains the history bootstrap/fallback.
-  const binanceWs = {socket:null,state:"DISCONNECTED",desired:new Set(["!ticker@arr"]),subscribed:new Set(),nextId:1,retryMs:1000,retryTimer:null,lastMessageAt:0,lastTickerAt:0,tickerRows:[],messages:0,klineMessages:0,klineByInterval:{1:0,5:0,15:0},wsCandleReads:0,restCandleReads:0,reconnects:0,errors:0,candles:new Map()};
+  const binanceWs = {socket:null,state:"DISCONNECTED",desired:new Set(["!ticker@arr"]),subscribed:new Set(),nextId:1,retryMs:1000,retryTimer:null,lastMessageAt:0,lastTickerAt:0,tickerRows:[],messages:0,klineMessages:0,klineByInterval:{1:0,5:0,15:0},wsCandleReads:0,restCandleReads:0,restNetworkFetches:0,restCacheReads:0,reconnects:0,errors:0,candles:new Map()};
   const wsKey=(symbol,tf)=>binanceSymbol(symbol).toLowerCase()+"@kline_"+tf+"m";
   const wsRecord=(source,status="OK")=>recordBinance({url:"wss://stream.binance.com:9443/ws",source,latencyMs:0,status});
   const applyWsKline=k=>{
@@ -178,6 +178,14 @@
       socket.onclose=()=>{binanceWs.state="DISCONNECTED";binanceWs.subscribed.clear();binanceWs.reconnects++;const delay=binanceWs.retryMs;binanceWs.retryMs=Math.min(30000,binanceWs.retryMs*2);binanceWs.retryTimer=setTimeout(connectBinanceWs,delay);};
     }catch(error){binanceWs.errors++;binanceWs.state="ERROR";binanceWs.retryTimer=setTimeout(connectBinanceWs,binanceWs.retryMs);binanceWs.retryMs=Math.min(30000,binanceWs.retryMs*2);}
   };
+  const prepareBinanceStreams=(symbols,timeframes=[15,5,1])=>{
+    for(const symbol of symbols)for(const tf of timeframes){
+      const stream=wsKey(symbol,tf);
+      if(!binanceWs.desired.has(stream))binanceWs.desired.add(stream);
+    }
+    connectBinanceWs();
+    sendWsSubscribe();
+  };
   const subscribeBinanceKline=(symbol,tf)=>{
     const stream=wsKey(symbol,tf);if(!binanceWs.desired.has(stream)){binanceWs.desired.add(stream);sendWsSubscribe();}
     connectBinanceWs();
@@ -185,6 +193,7 @@
   connectBinanceWs();
   const binanceAdapter = {
     id:"binance",label:"Binance Spot · dati pubblici",ready:true,
+    prepareStreams:(symbols,timeframes)=>prepareBinanceStreams(symbols,timeframes),
     getTickers:async()=>{
       const quote=binanceQuote();if(quote!=="EUR")throw new Error("Il pilot Binance supporta per ora le coppie EUR. Seleziona EUR come valuta.");
       if(binanceWs.tickerRows.length&&Date.now()-binanceWs.lastTickerAt<15000){binanceDiagnostics.cacheHits++;recordBinance({url:"wss://stream.binance.com:9443/ws/!ticker@arr",source:"websocket ticker",latencyMs:0,status:"OK"});return {data:binanceWs.tickerRows};}
@@ -206,7 +215,7 @@
       const book=await binanceJson("/api/v3/depth?"+new URLSearchParams({symbol:binanceSymbol(symbol),limit:String(limit)}).toString(),5000);
       return {data:{bids:(book.bids||[]).map(x=>({price:Number(x[0]),quantity:Number(x[1])})),asks:(book.asks||[]).map(x=>({price:Number(x[0]),quantity:Number(x[1])}))}};
     },
-    diagnostics:()=>({...binanceDiagnostics,averageLatencyMs:binanceDiagnostics.latencySamples?Math.round(binanceDiagnostics.totalLatencyMs/binanceDiagnostics.latencySamples):null,blockedForSeconds:Math.max(0,Math.ceil((binanceBlockedUntil-Date.now())/1000)),websocket:{state:binanceWs.state,messages:binanceWs.messages,klineMessages:binanceWs.klineMessages,klineByInterval:{...binanceWs.klineByInterval},wsCandleReads:binanceWs.wsCandleReads,restCandleReads:binanceWs.restCandleReads,reconnects:binanceWs.reconnects,errors:binanceWs.errors,lastMessageAt:binanceWs.lastMessageAt,lastTickerAt:binanceWs.lastTickerAt,subscriptions:binanceWs.desired.size}})
+    diagnostics:()=>({...binanceDiagnostics,averageLatencyMs:binanceDiagnostics.latencySamples?Math.round(binanceDiagnostics.totalLatencyMs/binanceDiagnostics.latencySamples):null,blockedForSeconds:Math.max(0,Math.ceil((binanceBlockedUntil-Date.now())/1000)),websocket:{state:binanceWs.state,messages:binanceWs.messages,klineMessages:binanceWs.klineMessages,klineByInterval:{...binanceWs.klineByInterval},wsCandleReads:binanceWs.wsCandleReads,restCandleReads:binanceWs.restCandleReads,restNetworkFetches:binanceWs.restNetworkFetches,restCacheReads:binanceWs.restCacheReads,reconnects:binanceWs.reconnects,errors:binanceWs.errors,lastMessageAt:binanceWs.lastMessageAt,lastTickerAt:binanceWs.lastTickerAt,subscriptions:binanceWs.desired.size}})
   };
   const adapters = {
     revolut: {
@@ -224,7 +233,7 @@
   const activeId=()=>{const requested=localStorage.getItem("rs-provider")||"revolut";return adapters[requested]?.ready?requested:"revolut";};
   window.RSProviders={
     list:()=>Object.values(adapters).map(({id,label,ready,reason})=>({id,label,ready,reason})),
-    get:id=>adapters[id]||null,activeId,active:()=>adapters[activeId()],
+    get:id=>adapters[id]||null,activeId,active:()=>adapters[activeId()],prepareStreams:(symbols,timeframes)=>{if(activeId()==="binance")binanceAdapter.prepareStreams(symbols,timeframes);},
     diagnostics:()=>activeId()==="binance"?binanceAdapter.diagnostics():({...diagnostics,averageLatencyMs:diagnostics.latencySamples?Math.round(diagnostics.totalLatencyMs/diagnostics.latencySamples):null,blockedUntilMs:blockedUntil,blockedForSeconds:Math.max(0,Math.ceil((blockedUntil-Date.now())/1000))}),
     select:id=>{if(!adapters[id]?.ready)throw new Error("Provider non disponibile.");localStorage.setItem("rs-provider",id);return adapters[id];}
   };

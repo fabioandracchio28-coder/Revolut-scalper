@@ -92,6 +92,15 @@
         if(old?.value) cache.set(url,{time:old.time,value:old.value});
         else cache.delete(url);
       }
+      // A 429 must stop new network traffic, but a very recent cached 5m
+      // candle set can still be used. candleSignal independently rejects
+      // candles that are too old or fail data-quality checks.
+      const isFiveMinuteCandle = /\/candles\/[^?]+\?interval=5(?:&|$)/.test(url);
+      const cacheAgeMs = old?.value ? Date.now()-old.time : Infinity;
+      if(e?.responseStatus===429 && isFiveMinuteCandle && old?.value && cacheAgeMs<=300000) {
+        recordRequest({url,source:"cache di riserva dopo HTTP 429",latencyMs:0,status:"STALE-FALLBACK",cacheAgeMs});
+        return old.value;
+      }
       throw e;
     }
   };

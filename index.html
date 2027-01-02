@@ -505,7 +505,7 @@ $('reset').onclick=()=>{cfg={...defaults};localStorage.setItem('rs-config',JSON.
 $('refresh').onclick=refreshAll;$('refreshMarket').onclick=refreshAll;
 render();refreshAll();setInterval(()=>{renderMarketFreshness();if($('feedDiagnostics').open)renderFeedDiagnostics()},1000);setInterval(()=>{let changed=false;for(const x of analysisRows){if(!x.stale&&x.lastAnalyzedAt&&Date.now()-x.lastAnalyzedAt>90000){x.stale=true;x.staleReason='Analisi tecnica più vecchia di 90 secondi';changed=true;}}if(changed)renderSignals();},5000);
 setTimeout(()=>{renderBookSelector();loadOrderBook()},1800);
-// Rate-limit-aware radar: cached tickers 30s, order book 15s, one candle pair analysis every 30s.
+// Rate-limit-aware radar: cached tickers 30s, order book 60s, one candle pair analysis every 30s.
 setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()>=feedRetryAt)loadMarket()},30000);
 setInterval(()=>{if(document.visibilityState==='visible'&&$('scanner').classList.contains('active'))loadOrderBook()},60000);
 setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()>=feedRetryAt&&Date.now()-lastCandleAnalysis>=30000)analyzeCandidates()},5000);

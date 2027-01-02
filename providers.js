@@ -1,6 +1,6 @@
 /* Exchange adapter contract. Public market data only; no trading credentials or orders. */
 (() => {
-  const base = "https://revolut-scalper-feed.fabio-andracchio28.workers.dev";
+  const base = "https://revolut-scalper-feed.fabioandracchio28.workers.dev";
   const cache = new Map();
   let blockedUntil = 0;
   let requestQueue = Promise.resolve();

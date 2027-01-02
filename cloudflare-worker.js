@@ -28,14 +28,14 @@ export default {
       if (since && /^\d+$/.test(since)) params.set("since",since);
       if (until && /^\d+$/.test(until)) params.set("until",until);
       upstreamUrl = "https://revx.revolut.com/api/1.0/public/candles/"+symbol+"?"+params.toString();
-      cacheSeconds = interval === "1" ? 30 : interval === "5" ? 120 : interval === "15" ? 300 : 60;
+      cacheSeconds = interval === "1" ? 60 : interval === "5" ? 120 : interval === "15" ? 300 : 60;
     } else if (url.pathname.startsWith("/order-book/")) {
       const symbol = decodeURIComponent(url.pathname.slice("/order-book/".length));
       if (!/^[A-Z0-9]+-[A-Z0-9]+$/.test(symbol)) return new Response("Invalid symbol",{status:400,headers});
       const limit = url.searchParams.get("limit") || "20";
       if (!/^([1-9]|[1-4][0-9]|50)$/.test(limit)) return new Response("Invalid limit",{status:400,headers});
       upstreamUrl = "https://revx.revolut.com/api/2.0/public/order-book/"+symbol+"?"+new URLSearchParams({limit,region:"EEA"}).toString();
-      cacheSeconds = 30;
+      cacheSeconds = 60;
     } else {
       return new Response("Not found",{status:404,headers});
     }

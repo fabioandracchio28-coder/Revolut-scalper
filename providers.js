@@ -137,7 +137,7 @@
   const binanceSymbol = symbol => String(symbol||"").replace(/[^A-Z0-9]/g,"");
   // One public WebSocket connection carries the all-market ticker stream and
   // dynamically subscribed kline streams. REST remains the history bootstrap/fallback.
-  const binanceWs = {socket:null,state:"DISCONNECTED",desired:new Set(["!ticker@arr"]),subscribed:new Set(),nextId:1,retryMs:1000,retryTimer:null,lastMessageAt:0,lastTickerAt:0,tickerRows:[],messages:0,reconnects:0,errors:0,candles:new Map()};
+  const binanceWs = {socket:null,state:"DISCONNECTED",desired:new Set(["!ticker@arr"]),subscribed:new Set(),nextId:1,retryMs:1000,retryTimer:null,lastMessageAt:0,lastTickerAt:0,tickerRows:[],messages:0,klineMessages:0,klineByInterval:{1:0,5:0,15:0},wsCandleReads:0,restCandleReads:0,reconnects:0,errors:0,candles:new Map()};
   const wsKey=(symbol,tf)=>binanceSymbol(symbol).toLowerCase()+"@kline_"+tf+"m";
   const wsRecord=(source,status="OK")=>recordBinance({url:"wss://stream.binance.com:9443/ws",source,latencyMs:0,status});
   const applyWsKline=k=>{
@@ -147,7 +147,7 @@
     const rows=old?.rows?old.rows.slice():[];
     const index=rows.findIndex(x=>x.start===row.start);if(index>=0)rows[index]=row;else rows.push(row);
     rows.sort((a,b)=>a.start-b.start);while(rows.length>120)rows.shift();
-    binanceWs.candles.set(key,{rows,lastAt:Date.now(),closed:!!k.x});
+    binanceWs.candles.set(key,{rows,lastAt:Date.now(),closed:!!k.x});binanceWs.klineMessages++;binanceWs.klineByInterval[tf]=(binanceWs.klineByInterval[tf]||0)+1;
   };
   const handleWsMessage=raw=>{
     let msg;try{msg=JSON.parse(raw)}catch{return;}
@@ -195,8 +195,8 @@
     getCandles:async(symbol,interval=5)=>{
       const tf=Number(interval)||5,ttl=tf<=1?10000:tf<=5?20000:tf<=15?60000:30000,rawSymbol=binanceSymbol(symbol),key=rawSymbol+"@"+tf;
       const live=binanceWs.candles.get(key);
-      if(live?.rows?.length&&Date.now()-live.lastAt<15000){recordBinance({url:"wss://stream.binance.com:9443/ws/"+wsKey(symbol,tf),source:"websocket candele",latencyMs:0,status:"OK"});return {data:live.rows};}
-      const rows=await binanceJson("/api/v3/klines?"+new URLSearchParams({symbol:rawSymbol,interval:tf+"m",limit:"100"}).toString(),ttl);
+      if(live?.rows?.length&&Date.now()-live.lastAt<15000&&binanceWs.state==="CONNECTED"){binanceWs.wsCandleReads++;recordBinance({url:"wss://stream.binance.com:9443/ws/"+wsKey(symbol,tf),source:"websocket candele",latencyMs:0,status:"OK"});return {data:live.rows};}
+      binanceWs.restCandleReads++;const rows=await binanceJson("/api/v3/klines?"+new URLSearchParams({symbol:rawSymbol,interval:tf+"m",limit:"100"}).toString(),ttl);
       if(!Array.isArray(rows))throw new Error("Formato candele Binance non riconosciuto.");
       const data=rows.map(k=>({start:Number(k[0]),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),volume:Number(k[5])}));
       binanceWs.candles.set(key,{rows:data,lastAt:Date.now(),closed:true});subscribeBinanceKline(symbol,tf);
@@ -206,7 +206,7 @@
       const book=await binanceJson("/api/v3/depth?"+new URLSearchParams({symbol:binanceSymbol(symbol),limit:String(limit)}).toString(),5000);
       return {data:{bids:(book.bids||[]).map(x=>({price:Number(x[0]),quantity:Number(x[1])})),asks:(book.asks||[]).map(x=>({price:Number(x[0]),quantity:Number(x[1])}))}};
     },
-    diagnostics:()=>({...binanceDiagnostics,averageLatencyMs:binanceDiagnostics.latencySamples?Math.round(binanceDiagnostics.totalLatencyMs/binanceDiagnostics.latencySamples):null,blockedForSeconds:Math.max(0,Math.ceil((binanceBlockedUntil-Date.now())/1000)),websocket:{state:binanceWs.state,messages:binanceWs.messages,reconnects:binanceWs.reconnects,errors:binanceWs.errors,lastMessageAt:binanceWs.lastMessageAt,lastTickerAt:binanceWs.lastTickerAt,subscriptions:binanceWs.desired.size}})
+    diagnostics:()=>({...binanceDiagnostics,averageLatencyMs:binanceDiagnostics.latencySamples?Math.round(binanceDiagnostics.totalLatencyMs/binanceDiagnostics.latencySamples):null,blockedForSeconds:Math.max(0,Math.ceil((binanceBlockedUntil-Date.now())/1000)),websocket:{state:binanceWs.state,messages:binanceWs.messages,klineMessages:binanceWs.klineMessages,klineByInterval:{...binanceWs.klineByInterval},wsCandleReads:binanceWs.wsCandleReads,restCandleReads:binanceWs.restCandleReads,reconnects:binanceWs.reconnects,errors:binanceWs.errors,lastMessageAt:binanceWs.lastMessageAt,lastTickerAt:binanceWs.lastTickerAt,subscriptions:binanceWs.desired.size}})
   };
   const adapters = {
     revolut: {

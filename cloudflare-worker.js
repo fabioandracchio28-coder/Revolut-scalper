@@ -24,8 +24,8 @@ export default {
       if (!["1","5","15","30","60","240","1440","2880","5760","10080","20160","40320"].includes(interval)) return new Response("Invalid interval",{status:400,headers});
       const since = url.searchParams.get("since"), until = url.searchParams.get("until");
       const params = new URLSearchParams({interval,region:"EEA"});
-      if (since && /^\\d+$/.test(since)) params.set("since",since);
-      if (until && /^\\d+$/.test(until)) params.set("until",until);
+      if (since && /^\d+$/.test(since)) params.set("since",since);
+      if (until && /^\d+$/.test(until)) params.set("until",until);
       upstreamUrl = "https://revx.revolut.com/api/1.0/public/candles/"+symbol+"?"+params.toString();
       cacheSeconds = interval === "1" ? 15 : interval === "5" ? 30 : 60;
     } else if (url.pathname.startsWith("/order-book/")) {

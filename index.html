@@ -382,7 +382,10 @@ function scheduleFeedRetry(message){
  const match=String(message||'').match(/nuovo tentativo tra\s+(\d+)\s*s/i);
  if(!match)return;
  const seconds=Math.max(1,Number(match[1])||60);
- feedRetryAt=Math.max(feedRetryAt,Date.now()+seconds*1000);
+ const providerState=window.RSProviders?.diagnostics?.();
+ const providerRetryAt=Number(providerState?.blockedUntilMs)||0;
+ const retryAt=Math.max(Date.now()+seconds*1000,providerRetryAt);
+ feedRetryAt=Math.max(feedRetryAt,retryAt);
  if(feedRetryTimer)clearTimeout(feedRetryTimer);
  if(feedCountdownTimer)clearInterval(feedCountdownTimer);
  const update=()=>{

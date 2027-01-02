@@ -8,7 +8,7 @@
   const maxBackoffMs = 15 * 60 * 1000;
   let requestQueue = Promise.resolve();
   let lastNetworkRequestAt = 0;
-  const diagnostics = {requests:0,successes:0,failures:0,rateLimits:0,cacheHits:0,lastSuccessAt:0,lastErrorAt:0,lastError:"",lastLatencyMs:null,totalLatencyMs:0,latencySamples:0,currentBackoffSeconds:0,recentRequests:[]};
+  const diagnostics = {requests:0,successes:0,failures:0,rateLimits:0,cacheHits:0,lastSuccessAt:0,lastErrorAt:0,lastError:"",lastLatencyMs:null,totalLatencyMs:0,latencySamples:0,currentBackoffSeconds:0,lastRateLimit:null,recentRequests:[]};
   const recordRequest = item => { diagnostics.recentRequests.unshift({...item,at:Date.now()}); diagnostics.recentRequests=diagnostics.recentRequests.slice(0,12); };
   const queueNetworkRequest = task => {
     const run = requestQueue.then(async () => {
@@ -40,6 +40,8 @@
         if (!response.ok) {
           if (response.status === 429) {
             const retryAfter = response.headers.get("Retry-After");
+            const feedCache = response.headers.get("X-Feed-Cache") || "non esposto";
+            diagnostics.lastRateLimit = {at:Date.now(),url,status:response.status,retryAfter:retryAfter||"assente",feedCache};
             let serverDelayMs = 0;
             if (retryAfter) {
               const seconds = Number(retryAfter);
@@ -57,7 +59,11 @@
             diagnostics.rateLimits++;
             diagnostics.currentBackoffSeconds = Math.ceil((blockedUntil - Date.now()) / 1000);
           }
-          throw new Error(response.status===429 ? "Pausa anti-rate-limit: nuovo tentativo tra "+Math.max(1,Math.ceil((blockedUntil-Date.now())/1000))+" s. (HTTP 429)" : "Risposta API HTTP "+response.status);
+          const httpError = new Error(response.status===429 ? "Pausa anti-rate-limit: nuovo tentativo tra "+Math.max(1,Math.ceil((blockedUntil-Date.now())/1000))+" s. (HTTP 429)" : "Risposta API HTTP "+response.status);
+          httpError.responseStatus=response.status;
+          httpError.retryAfter=response.headers.get("Retry-After")||null;
+          httpError.feedCache=response.headers.get("X-Feed-Cache")||"non esposto";
+          throw httpError;
         }
         const value = await response.json();
         const latency = Date.now()-startedAt;
@@ -74,7 +80,7 @@
         diagnostics.failures++;
         diagnostics.lastErrorAt = Date.now();
         diagnostics.lastError = error.message || "Errore feed";
-        recordRequest({url,source:"rete",latencyMs:Date.now()-startedAt,status:"ERRORE"});
+        recordRequest({url,source:"rete",latencyMs:Date.now()-startedAt,status:"ERRORE",httpStatus:error.responseStatus||null,retryAfter:error.retryAfter||null,feedCache:error.feedCache||null});
         throw error;
       }
     });

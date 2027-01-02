@@ -106,7 +106,7 @@
   window.RSProviders={
     list:()=>Object.values(adapters).map(({id,label,ready,reason})=>({id,label,ready,reason})),
     get:id=>adapters[id]||null,activeId,active:()=>adapters[activeId()],
-    diagnostics:()=>({...diagnostics,averageLatencyMs:diagnostics.latencySamples?Math.round(diagnostics.totalLatencyMs/diagnostics.latencySamples):null,blockedForSeconds:Math.max(0,Math.ceil((blockedUntil-Date.now())/1000))}),
+    diagnostics:()=>({...diagnostics,averageLatencyMs:diagnostics.latencySamples?Math.round(diagnostics.totalLatencyMs/diagnostics.latencySamples):null,blockedUntilMs:blockedUntil,blockedForSeconds:Math.max(0,Math.ceil((blockedUntil-Date.now())/1000))}),
     select:id=>{if(!adapters[id]?.ready)throw new Error("Provider non disponibile.");localStorage.setItem("rs-provider",id);return adapters[id];}
   };
 })();

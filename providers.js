@@ -105,6 +105,56 @@
       throw e;
     }
   };
+  const binanceBase = "https://data-api.binance.vision";
+  const binanceCache = new Map();
+  let binanceQueue = Promise.resolve(), binanceLastRequestAt = 0, binanceBlockedUntil = 0;
+  const binanceDiagnostics = {requests:0,successes:0,failures:0,rateLimits:0,cacheHits:0,lastSuccessAt:0,lastErrorAt:0,lastError:"",lastLatencyMs:null,totalLatencyMs:0,latencySamples:0,recentRequests:[]};
+  const recordBinance = item => { binanceDiagnostics.recentRequests.unshift({...item,at:Date.now()}); binanceDiagnostics.recentRequests=binanceDiagnostics.recentRequests.slice(0,12); };
+  const binanceJson = async (path, ttlMs) => {
+    const url=binanceBase+path, now=Date.now(), old=binanceCache.get(url);
+    if(old?.pending){binanceDiagnostics.cacheHits++;recordBinance({url,source:"richiesta condivisa",latencyMs:0});return old.pending;}
+    if(old?.value&&now-old.time<ttlMs){binanceDiagnostics.cacheHits++;recordBinance({url,source:"cache",latencyMs:0});return old.value;}
+    if(now<binanceBlockedUntil)throw new Error("Binance in pausa anti-rate-limit: nuovo tentativo tra "+Math.ceil((binanceBlockedUntil-now)/1000)+" s.");
+    const pending=binanceQueue.then(async()=>{
+      const waitMs=Math.max(0,100-(Date.now()-binanceLastRequestAt));if(waitMs)await new Promise(resolve=>setTimeout(resolve,waitMs));
+      if(Date.now()<binanceBlockedUntil)throw new Error("Binance in pausa anti-rate-limit: nuovo tentativo tra "+Math.ceil((binanceBlockedUntil-Date.now())/1000)+" s.");
+      binanceLastRequestAt=Date.now();const started=Date.now();binanceDiagnostics.requests++;
+      try{
+        const response=await fetch(url,{cache:"no-store",headers:{Accept:"application/json"}});
+        if(!response.ok){
+          if(response.status===429||response.status===418){const retry=response.headers.get("Retry-After");const seconds=Number(retry);const delay=Number.isFinite(seconds)&&seconds>0?seconds*1000:60000;binanceBlockedUntil=Math.max(binanceBlockedUntil,Date.now()+delay);binanceDiagnostics.rateLimits++;}
+          const error=new Error("Binance API HTTP "+response.status);error.responseStatus=response.status;throw error;
+        }
+        const value=await response.json(),latency=Date.now()-started;
+        binanceDiagnostics.successes++;binanceDiagnostics.lastSuccessAt=Date.now();binanceDiagnostics.lastLatencyMs=latency;binanceDiagnostics.totalLatencyMs+=latency;binanceDiagnostics.latencySamples++;
+        recordBinance({url,source:"rete",latencyMs:latency,status:"OK"});binanceCache.set(url,{time:Date.now(),value});return value;
+      }catch(error){binanceDiagnostics.failures++;binanceDiagnostics.lastErrorAt=Date.now();binanceDiagnostics.lastError=error.message||"Errore Binance";recordBinance({url,source:"rete",latencyMs:Date.now()-started,status:"ERRORE",httpStatus:error.responseStatus||null});throw error;}
+    });
+    binanceQueue=pending.catch(()=>{});binanceCache.set(url,{time:now,pending});
+    try{return await pending;}catch(error){if(binanceCache.get(url)?.pending){if(old?.value)binanceCache.set(url,{time:old.time,value:old.value});else binanceCache.delete(url);}throw error;}
+  };
+  const binanceQuote = () => localStorage.getItem("rs-quote-currency") || "EUR";
+  const binanceSymbol = symbol => String(symbol||"").replace(/[^A-Z0-9]/g,"");
+  const binanceAdapter = {
+    id:"binance",label:"Binance Spot · dati pubblici",ready:true,
+    getTickers:async()=>{
+      const quote=binanceQuote();if(quote!=="EUR")throw new Error("Il pilot Binance supporta per ora le coppie EUR. Seleziona EUR come valuta.");
+      const rows=await binanceJson("/api/v3/ticker/24hr",20000);
+      if(!Array.isArray(rows))throw new Error("Formato ticker Binance non riconosciuto.");
+      return {data:rows.filter(t=>String(t.symbol||"").endsWith("EUR")&&Number(t.lastPrice)>0&&Number(t.bidPrice)>0&&Number(t.askPrice)>0).map(t=>({symbol:t.symbol.slice(0,-3)+"/EUR",last_price:Number(t.lastPrice),bid:Number(t.bidPrice),ask:Number(t.askPrice),mid:(Number(t.bidPrice)+Number(t.askPrice))/2,quote_volume_24h:Number(t.quoteVolume),price_change_24h:Number(t.priceChange)}))};
+    },
+    getCandles:async(symbol,interval=5)=>{
+      const tf=Number(interval)||5,ttl=tf<=1?10000:tf<=5?20000:tf<=15?60000:30000;
+      const rows=await binanceJson("/api/v3/klines?"+new URLSearchParams({symbol:binanceSymbol(symbol),interval:tf+"m",limit:"100"}).toString(),ttl);
+      if(!Array.isArray(rows))throw new Error("Formato candele Binance non riconosciuto.");
+      return {data:rows.map(k=>({start:Number(k[0]),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),volume:Number(k[5])}))};
+    },
+    getOrderBook:async(symbol,limit=20)=>{
+      const book=await binanceJson("/api/v3/depth?"+new URLSearchParams({symbol:binanceSymbol(symbol),limit:String(limit)}).toString(),5000);
+      return {data:{bids:(book.bids||[]).map(x=>({price:Number(x[0]),quantity:Number(x[1])})),asks:(book.asks||[]).map(x=>({price:Number(x[0]),quantity:Number(x[1])}))}};
+    },
+    diagnostics:()=>({...binanceDiagnostics,averageLatencyMs:binanceDiagnostics.latencySamples?Math.round(binanceDiagnostics.totalLatencyMs/binanceDiagnostics.latencySamples):null,blockedForSeconds:Math.max(0,Math.ceil((binanceBlockedUntil-Date.now())/1000))})
+  };
   const adapters = {
     revolut: {
       id:"revolut",label:"Revolut X",ready:true,
@@ -115,14 +165,14 @@
       },
       getOrderBook:(symbol,limit=20) => getJson(base+"/order-book/"+encodeURIComponent(symbol)+"?limit="+encodeURIComponent(limit),60000)
     },
-    binance:{id:"binance",label:"Binance",ready:false,reason:"Connettore non ancora implementato."},
+    binance:binanceAdapter,
     kraken:{id:"kraken",label:"Kraken",ready:false,reason:"Connettore non ancora implementato."}
   };
   const activeId=()=>{const requested=localStorage.getItem("rs-provider")||"revolut";return adapters[requested]?.ready?requested:"revolut";};
   window.RSProviders={
     list:()=>Object.values(adapters).map(({id,label,ready,reason})=>({id,label,ready,reason})),
     get:id=>adapters[id]||null,activeId,active:()=>adapters[activeId()],
-    diagnostics:()=>({...diagnostics,averageLatencyMs:diagnostics.latencySamples?Math.round(diagnostics.totalLatencyMs/diagnostics.latencySamples):null,blockedUntilMs:blockedUntil,blockedForSeconds:Math.max(0,Math.ceil((blockedUntil-Date.now())/1000))}),
+    diagnostics:()=>activeId()==="binance"?binanceAdapter.diagnostics():({...diagnostics,averageLatencyMs:diagnostics.latencySamples?Math.round(diagnostics.totalLatencyMs/diagnostics.latencySamples):null,blockedUntilMs:blockedUntil,blockedForSeconds:Math.max(0,Math.ceil((blockedUntil-Date.now())/1000))}),
     select:id=>{if(!adapters[id]?.ready)throw new Error("Provider non disponibile.");localStorage.setItem("rs-provider",id);return adapters[id];}
   };
 })();
